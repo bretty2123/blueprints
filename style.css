@@ -1,0 +1,24 @@
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0c1a33);--ink:light-dark(#14264a,#e8eefb);--soft:light-dark(#4b5c80,#a9b8d8);--line:light-dark(#c9d5ec,#2b4272);--tint:light-dark(#e9f0fd,#142749);--blue:#1d4fa8;--gold:#ffd166}
+*{box-sizing:border-box;min-width:0}html{scroll-padding-top:16px;scrollbar-gutter:stable}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Work Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Pixelify Sans","Work Sans",sans-serif;font-weight:600;line-height:1.1;margin:0}
+h1{font-size:clamp(34px,6vw,52px)}h2{font-size:clamp(28px,4vw,38px);margin-bottom:10px}h3{font-size:22px}
+p{margin:0 0 12px;max-width:66ch}.band{padding:clamp(28px,4vw,56px) max(4vw,16px)}.in{max-width:1180px;margin:auto}
+canvas{display:block;width:100%}img{image-rendering:pixelated;display:block;width:100%}a{color:inherit}
+button,.btn{font:500 16px "Work Sans",sans-serif;min-height:44px;padding:8px 14px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:4px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+button:disabled{opacity:.45;cursor:default}button[aria-pressed=true],.main{background:var(--blue);color:#fff;border-color:var(--blue)}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.sz{color:var(--soft)}
+.key{list-style:none;margin:10px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:4px 20px}
+.key li{display:flex;gap:8px;align-items:center;font-size:15px}.key b{margin-left:auto;font-weight:600;font-variant-numeric:tabular-nums}
+.sw{flex:none;width:22px;height:22px;border:1px solid #0005;font:600 13px/20px "Work Sans",sans-serif;text-align:center}
+.acct{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;font-size:15px;padding:6px max(4vw,16px);background:#0c1a33;color:#e8eefb}.acct b{margin-right:auto}.acct a{padding:8px 0;color:inherit}.acct a[aria-current]{text-decoration-color:var(--gold);text-decoration-thickness:3px}.acct button{min-height:36px;padding:4px 10px;font-size:14px;background:none;color:inherit;border-color:#5c719c}
+body.locked>*:not(#gate){display:none!important}#gate{min-height:100dvh;display:grid;place-items:center;padding:16px;background:var(--blue);background-image:linear-gradient(#ffffff14 1px,transparent 1px),linear-gradient(90deg,#ffffff14 1px,transparent 1px);background-size:24px 24px}
+.card{background:var(--bg);color:var(--ink);border-radius:10px;padding:24px;width:min(400px,100%)}.card h1{font-size:30px;margin-bottom:10px}
+input,select,textarea{font:inherit;min-height:44px;padding:8px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--ink);max-width:100%}
+form label{display:block;margin:10px 0;font-weight:500}form label>input:not([type=checkbox]),form label>select{display:block;width:100%;margin-top:4px;font-weight:400}form button.main{margin-top:6px}.err{color:light-dark(#b3261e,#ffb4ab);font-weight:500;margin:10px 0 0}.err:empty{display:none}.chk{display:flex!important;gap:10px;align-items:center;font-weight:400!important}.chk input{width:22px;height:22px;min-height:0;flex:none;accent-color:var(--blue)}
+fieldset{border:1px solid var(--line);border-radius:6px;padding:4px 12px;margin:10px 0}legend{font-weight:500;padding:0 4px}.xyz{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+dialog{border:2px solid var(--blue);border-radius:10px;background:var(--bg);color:var(--ink);width:min(460px,calc(100% - 24px));max-height:calc(100dvh - 24px);overflow:auto;padding:18px}dialog::backdrop{background:#0008}
+.pill{display:inline-block;font-size:13px;font-weight:600;padding:1px 9px;border-radius:20px;border:1px solid var(--line);white-space:nowrap}.pill.open{background:#ffd166;color:#14264a;border-color:#ffd166}.pill.approved{background:#1c7a4a;color:#fff;border-color:#1c7a4a}.pill.denied{background:#a33327;color:#fff;border-color:#a33327}
+.top{background:var(--blue);background-image:linear-gradient(#ffffff14 1px,transparent 1px),linear-gradient(90deg,#ffffff14 1px,transparent 1px);background-size:24px 24px;color:#fff}
+.bar{height:14px;border-radius:7px;background:#0004;overflow:hidden;border:1px solid #ffffff55}.bar i{display:block;height:100%;width:0;background:var(--gold)}

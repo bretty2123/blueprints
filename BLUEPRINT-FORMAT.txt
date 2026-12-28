@@ -1,0 +1,58 @@
+# Blueprint file format
+
+Give this page to the AI that designs your next build and ask for "one JSON file in this format". Then add the file under “Add a blueprint” on the home page. The site checks it and says what's wrong if it doesn't fit.
+
+## Required
+
+| Field | Meaning |
+|---|---|
+| `id` | Lowercase letters, numbers, dashes. Used in the link. If it's already taken, the site adds the file as a new version with its own marks. |
+| `name` | Shown as the title. |
+| `x0`, `y0`, `z0` | File coordinates of the first square of the first layer. Whole numbers. |
+| `nx`, `nz` | Width (x) and depth (z) of every layer. |
+| `mats` | List of `[block name, "#hexcolor"]`. Entry 0 must be `["Air","#ffffff"]`. Up to 200. |
+| `layers` | One string per layer, bottom to top, starting at `y0`. |
+
+**Layer strings.** Go through a layer row by row: x from left to right, then the next z. Each square is one character for its index in `mats`: 0–25 are `A`–`Z`, 26–51 are `a`–`z`, and 52 up are the characters from code 192 (`À`). A number in front repeats it, so `12A3B` is 12 air then 3 of block 1. Every layer must add up to exactly `nx * nz`.
+
+On screen, x increases to the right and z increases downward. Put the front of the build at the bottom (highest z), because the picture on the home page is drawn from there.
+
+## In-game coordinates
+
+`"origin": {"x":384, "y":64, "z":31, "flipX":true, "flipZ":true}`
+
+This is the starting position, and it can be changed later on the site with “Set location”. It is the Minecraft position of file point 0,0,0. Normally the game position is origin + file. With `flipX` it is origin.x − x, and with `flipZ` it is origin.z − z. Use both for a build facing north.
+
+**Never type fixed coordinates into text.** People can move the build, so use these placeholders inside `intro`, `steps` and room `note` text, and the site fills in the right numbers:
+
+- `{h:24}` a left-to-right position (file x), shown like "X 360"
+- `{v:24}` a front-to-back position (file z), shown like "Z 7"
+- `{y:10}` a layer, shown like "Y 74", and `{yn:10}` for only the number
+- `{front}`, `{back}`, `{left}`, `{right}` compass directions, and `{axes}` a sentence on which way the numbers run
+
+For the same reason, name areas and rooms "Left wing" or "Front tower", not "East wing".
+
+## Optional
+
+| Field | Meaning |
+|---|---|
+| `description` | One sentence for the home page. |
+| `size` | `{"wide":175,"tall":88}` if it should differ from the measured size. |
+| `intro` | List of paragraphs shown before the layers. |
+| `areas` | `[name, [x1,z1,x2,z2]]` zoom regions, in file coordinates. |
+| `startArea`, `startLayer` | What opens first. |
+| `jumps` | `[layer, name]` shortcut buttons. |
+| `floors` | `[layer, name]` for the room plans. |
+| `rooms` | `{name, f, box:[x1,z1,x2,z2], purpose, note, area, items:[[block,count]], floor:[[block,count]], height, lamps:[layers]}`. `f` is the room's floor layer. |
+| `planBox` | `[x1,z1,x2,z2]` region of the floor plan. |
+| `parts` | `[part name, [[block,count], …]]` counts for the build order. |
+| `steps` | `[part name, instructions]` in build order. Names should match `parts`. |
+| `patterns` | `{title, intro, outro, key:{letter:[name,color]}, items:[[caption,[rows]]]}` for windows and doors. |
+| `image` | A small PNG as `data:image/png;base64,…`. Without it, the front view is drawn from the blocks. |
+| `listing` | `{tag, text, floors:[[layer,title]]}` turns on the sale listing page. |
+
+`chateau.json` is a complete example.
+
+## Marks file
+
+A JSON list of finished blocks in file coordinates: `["-13,1,20","-12,1,20"]`, each one `x,layer,z`.
