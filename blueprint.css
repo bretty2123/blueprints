@@ -38,6 +38,10 @@ nav{display:flex;gap:18px;overflow-x:auto;margin-top:12px}nav a{color:#fff;flex:
 #menu{width:auto;min-width:210px;max-width:calc(100% - 16px);padding:6px;outline:0}#menu p{margin:4px 8px 6px;line-height:1.35}#menu button{display:block;width:100%;min-height:44px;text-align:left;border:0;border-top:1px solid var(--line);border-radius:0;background:none;padding:8px}
 #pad{position:absolute;right:68px;bottom:12px;width:104px;height:104px;border-radius:50%;overflow:hidden;opacity:.85;touch-action:none}#pad[hidden]{display:none}#pad::before{content:"";position:absolute;inset:0;border-radius:50%;border:1px solid var(--blue);z-index:1;pointer-events:none}#pad{display:grid;grid-template-columns:1fr 1fr;transform:rotate(45deg)}#pad button{min-height:0;padding:0;border:0;border-radius:0;display:grid;place-items:center;font-size:15px;touch-action:none}#pad i{font-style:normal;transform:rotate(-45deg)}
 #toast{position:absolute;left:50%;top:22px;transform:translateX(-50%);z-index:3;margin:0;padding:6px 12px;border-radius:8px;background:#14264a;color:#fff;font-size:14px;font-weight:500;max-width:calc(100% - 130px);width:max-content;pointer-events:none}#toast:empty{display:none}
-@media(max-width:700px){#tools .tg>span{gap:5px}#stage.full #selg{flex:1 1 100%}#selg>span{width:100%}}
+@media(max-width:700px){#tools .tg>span{gap:5px}#stage.full #selg{flex:1 1 200px}#stage.full #sels select{min-width:0}#selg>span{width:100%}}
 #tools{gap:6px 8px}#tools button{padding-left:11px;padding-right:11px}#stage.full #sels select{max-width:130px;padding-left:6px}
 @media(max-width:700px){#tools{gap:4px 6px}#tools button{padding-left:8px;padding-right:8px}#stage.full #sels select{max-width:none}}
+#tools select{font:inherit;min-height:44px;padding:6px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:4px}#acts .seg{gap:0}
+#face{position:absolute;right:8px;top:18px;padding:2px 8px;border-radius:4px;background:#ffffffe0;color:#1d4fa8;font-size:12px;font-weight:600;pointer-events:none}#face:empty{display:none}
+.show{min-height:36px;padding:4px 12px;font-size:14px;margin-left:6px}
+@media(max-width:700px){#tools select{min-height:38px}}

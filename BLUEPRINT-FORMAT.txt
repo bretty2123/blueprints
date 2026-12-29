@@ -46,7 +46,7 @@ For the same reason, name areas and rooms "Left wing" or "Front tower", not "Eas
 | `rooms` | `{name, f, box:[x1,z1,x2,z2], purpose, note, area, items:[[block,count]], floor:[[block,count]], height, lamps:[layers]}`. `f` is the room's floor layer. |
 | `planBox` | `[x1,z1,x2,z2]` region of the floor plan. |
 | `parts` | `[part name, [[block,count], …]]` counts for the build order. |
-| `steps` | `[part name, instructions]` in build order. Names should match `parts`. |
+| `steps` | `[part name, instructions]` in build order. Names should match `parts`. An optional third part says where its “Show me” button goes: `[area name, side, number]`. Side is `"front"`, `"back"`, `"left"` or `"right"` for a wall, with its row in file coordinates, or `""` for a layer. Example: `["Keep walls", "Text", ["Keep", "front", 33]]`. Without it, the site makes its best guess from the name. |
 | `patterns` | `{title, intro, outro, key:{letter:[name,color]}, items:[[caption,[rows]]]}` for windows and doors. |
 | `image` | A small PNG as `data:image/png;base64,…`. Without it, the front view is drawn from the blocks. |
 | `listing` | `{tag, text, floors:[[layer,title]]}` turns on the sale listing page. |

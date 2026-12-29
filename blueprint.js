@@ -40,11 +40,28 @@ const prog=openProgress(ID,D.name,{cells:()=>queueMicrotask(sync),steps:s=>queue
 const isDone=(x,y,z)=>!!prog.done.get(y)?.has(x+','+z);
 const eye=on=>`<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>${on?'':'<path d="M4 20 20 4"/>'}</svg>`;
 const nameY=y=>y<0?'below ground':JUMPS.find(j=>j[0]==y)?.[1].toLowerCase()||'';
-const run=(x,z,v)=>{let n=1;while(at(x,Y+n,z)==v)n++;return n};
+const run=(x,y,z,v)=>{let n=1;while(at(x,y+n,z)==v)n++;return n};
+/* The map shows one flat slice. From above that is a layer, and SIDE is ''. For a wall, SIDE is the side you stand on and S is the row you're looking at.
+   Map squares are [u,v]: to3() gives the block at a square, and uv() gives the square of a block. Marks are always saved by block, so every view shares them. */
+const SIDES=['front','back','left','right'],flat=()=>SIDE=='front'||SIDE=='back',areaBox=()=>AREAS[A][1],cap=t=>t[0].toUpperCase()+t.slice(1);
+let SIDE=SIDES.includes(saved.sd)?saved.sd:'',S=Number.isInteger(saved.s)?saved.s:0;
+const to3=(u,v)=>!SIDE?[u,Y,v]:SIDE=='front'?[u,-v,S]:SIDE=='back'?[-u,-v,S]:SIDE=='left'?[S,-v,u]:[S,-v,-u];
+const uv=(x,y,z)=>!SIDE?[x,z]:[SIDE=='front'?x:SIDE=='back'?-x:SIDE=='left'?z:-z,-y],dep=(x,y,z)=>!SIDE?y:flat()?z:x;
+const IN=()=>SIDE=='back'||SIDE=='left'?1:-1,cur=()=>SIDE?S:Y; // IN: the way deeper into the build, or down a layer
+const val=(u,v)=>at(...to3(u,v)),under3=(u,v)=>{const p=to3(u,v);p[!SIDE?1:flat()?2:0]+=IN();return at(...p)};
+const axes=()=>!SIDE?[H,V]:[flat()?{ax:H.ax,f:u=>H.f(SIDE=='back'?-u:u)}:{ax:V.ax,f:u=>V.f(SIDE=='right'?-u:u)},{ax:'Y',f:v=>gy(-v)}];
+const slice=n=>!SIDE?'Y '+gy(n):flat()?V.ax+' '+V.f(n):H.ax+' '+H.f(n);
+// First and last slice in reach. Walls start at the row closest to you.
+const ends=()=>{if(!SIDE)return[ymin,ymax];const b=areaBox(),r=flat()?[Math.max(b[1],z0),Math.min(b[3],z0+nz-1)]:[Math.max(b[0],x0),Math.min(b[2],x0+nx-1)];return IN()>0?r:r.reverse()};
+// The rows that hold real walls: many blocks standing on top of each other. Floors don't count.
+const wallMemo={};const walls=()=>wallMemo[SIDE+A]||(wallMemo[SIDE+A]=(()=>{const[a,z]=ends(),d=IN(),b=areaBox(),c=[],keepS=S;
+for(S=a;d>0?S<=z:S>=z;S+=d){let n=0;const lo=flat()?b[0]:b[1],hi=flat()?b[2]:b[3];for(let q=lo;q<=hi;q++)for(let y=Math.max(1,ymin);y<ymax;y++){const p=flat()?[q,y,S]:[S,y,q];if(at(...p)&&at(p[0],y+1,p[2]))n++}c.push([S,n])}S=keepS;
+const top=Math.max(...c.map(q=>q[1])),out=[];for(const i of c.map((_,i)=>i).sort((p,q)=>c[q][1]-c[p][1])){if(c[i][1]<top*.3||!c[i][1]||out.length>7)break;let j=i;while(j&&c[j-1][1]>c[i][1]*.55&&i-j<3)j--;if(out.every(k=>Math.abs(k-j)>2))out.push(j)}
+return out.sort((p,q)=>p-q).map(i=>c[i][0])})());
 // VX, VY and K work as if the map were straight. ROT turns that picture around the middle of the screen, and um() maps a screen point back onto it.
-const TAU=Math.PI*2,norm=a=>{a=((a%TAU)+TAU)%TAU;return a>Math.PI?a-TAU:a};let ROT=norm(+saved.r||0);
+const TAU=Math.PI*2,norm=a=>{a=((a%TAU)+TAU)%TAU;return a>Math.PI?a-TAU:a};let RTOP=norm(+saved.r||0),ROT=SIDE?0:RTOP;
 const turn=(x,y,a)=>[x*Math.cos(a)-y*Math.sin(a),x*Math.sin(a)+y*Math.cos(a)],um=([x,y])=>{if(!ROT)return[x,y];const c=cv.clientWidth/2,e=cv.clientHeight/2,q=turn(x-c,y-e,-ROT);return[q[0]+c,q[1]+e]};
-const keep=()=>ls.set(K_,{y:Y,a:A,bw:BW,r:ROT,num:NUM,pad:PAD,feet:FEET});
+const keep=()=>ls.set(K_,{y:Y,a:A,bw:BW,r:SIDE?RTOP:ROT,sd:SIDE,s:S,num:NUM,pad:PAD,feet:FEET});
 // Turning keeps the spot under the fingers in place.
 function setRot(a,p=[cv.clientWidth/2,cv.clientHeight/2]){let u=um(p);const x=VX+u[0]/K,y=VY+u[1]/K;ROT=norm(a);if(Math.abs(ROT)<1e-4)ROT=0;u=um(p);VX=x-u[0]/K;VY=y-u[1]/K;compass();render()}
 let spin=0;function glide(to){cancelAnimationFrame(spin);const from=ROT,by=norm(to-from),t0=performance.now(),still=matchMedia('(prefers-reduced-motion: reduce)').matches,go=t=>{const q=still?1:Math.max(0,Math.min(1,(t-t0)/220));setRot(q<1?from+by*q*(2-q):to);if(q<1)spin=requestAnimationFrame(go);else keep()};go(t0)}
@@ -53,71 +70,76 @@ const settle=()=>{const q=Math.round(ROT/(Math.PI/2))*Math.PI/2;Math.abs(norm(RO
 const compass=()=>{$('needle').style.transform=`rotate(${{south:0,east:90,north:180,west:-90}[FRONT]+ROT*180/Math.PI}deg)`;$('comp').setAttribute('aria-label',ROT?'Straighten the map':'Compass. The map is straight')};
 let NUM=saved.num??true,PAD=saved.pad??innerWidth>700,FEET=saved.feet??true,PIN=null;
 let K=0,VX=0,VY=0,SORT='n',DIR=-1,FULL=false,raf=0;
-const cv=$('cv'),box=()=>AREAS[A][1],dim=()=>{const b=box();return[b[2]-b[0]+1,b[3]-b[1]+1]};
+const cv=$('cv'),box=()=>{const b=areaBox();return!SIDE?b:[...(SIDE=='front'?[b[0],b[2]]:SIDE=='back'?[-b[2],-b[0]]:SIDE=='left'?[b[1],b[3]]:[-b[3],-b[1]])].flatMap((q,i)=>i?[q,-ymin]:[q,-ymax])},dim=()=>{const b=box();return[b[2]-b[0]+1,b[3]-b[1]+1]};
 const fitK=()=>{const[a,b]=dim(),c=Math.abs(Math.cos(ROT)),n=Math.abs(Math.sin(ROT)),w=a*c+b*n,h=a*n+b*c;return Math.min(cv.clientWidth/w,cv.clientHeight/h)};
-function reset(k){const[w,h]=dim();K=k||Math.max(fitK(),12);VX=(w-cv.clientWidth/K)/2;VY=(h-cv.clientHeight/K)/2;render()}
+// A wall is framed by its own blocks, without the empty sky. One that doesn't fit starts at the ground.
+function reset(k){const[w,h]=dim(),W=cv.clientWidth,Q=cv.clientHeight;if(SIDE){const b=box(),e=[1e9,1e9,-1e9,-1e9];for(let v=b[1];v<=b[3];v++)for(let u=b[0];u<=b[2];u++)if(val(u,v))e[0]=Math.min(e[0],u-b[0]),e[1]=Math.min(e[1],v-b[1]),e[2]=Math.max(e[2],u-b[0]+1),e[3]=Math.max(e[3],v-b[1]+1);
+if(e[2]>0){const p=Math.min(28,W/(e[2]-e[0]+4),Q/(e[3]-e[1]+4));K=k?p:Math.max(p,9);VX=(e[0]+e[2]-W/K)/2;VY=e[3]-e[1]+4>Q/K?e[3]+2-Q/K:(e[1]+e[3]-Q/K)/2;return render()}}
+K=k||Math.max(fitK(),12);VX=(w-W/K)/2;VY=(h-Q/K)/2;render()}
 function clamp(){const[w,h]=dim(),hw=cv.clientWidth/K/2,hh=cv.clientHeight/K/2;VX=Math.max(-hw,Math.min(w-hw,VX));VY=Math.max(-hh,Math.min(h-hh,VY))}
 function zoom(f,px=cv.clientWidth/2,py=cv.clientHeight/2){[px,py]=um([px,py]);const k=Math.max(fitK()*.8,Math.min(60,K*f));VX+=px/K-px/k;VY+=py/K-py/k;K=k;render()}
 const render=()=>{raf=raf||requestAnimationFrame(paint)};
 const mod=(a,b)=>((a%b)+b)%b;
 function paint(){raf=0;const W=cv.clientWidth,CH=cv.clientHeight;if(!W)return;clamp();const d=Math.min(3,devicePixelRatio||1);if(cv.width!=Math.round(W*d)||cv.height!=Math.round(CH*d)){cv.width=Math.round(W*d);cv.height=Math.round(CH*d)}
-const g=cv.getContext('2d'),s=K,b=box(),[w,h]=dim(),a=lay(Y),u=lay(Y-1),dn=prog.done.get(Y);g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,W,CH);const co=Math.cos(ROT),si=Math.sin(ROT),cx=W/2,cy=CH/2,view=[[0,0],[W,0],[0,CH],[W,CH]].map(um),ux=view.map(q=>q[0]),uy=view.map(q=>q[1]);
+const g=cv.getContext('2d'),s=K,b=box(),[w,h]=dim(),[AU,AV]=axes();g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,W,CH);const co=Math.cos(ROT),si=Math.sin(ROT),cx=W/2,cy=CH/2,view=[[0,0],[W,0],[0,CH],[W,CH]].map(um),ux=view.map(q=>q[0]),uy=view.map(q=>q[1]);
 if(ROT){g.translate(cx,cy);g.rotate(ROT);g.translate(-cx,-cy)}
 const i0=Math.max(0,Math.floor(VX+Math.min(...ux)/s)),i1=Math.min(w,Math.ceil(VX+Math.max(...ux)/s)),j0=Math.max(0,Math.floor(VY+Math.min(...uy)/s)),j1=Math.min(h,Math.ceil(VY+Math.max(...uy)/s)),pad=s*.75;
-for(let j=j0;j<j1;j++)for(let i=i0;i<i1;i++){const x=b[0]+i,z=b[1]+j;if(x<x0||z<z0||x>=x0+nx||z>=z0+nz)continue;const n=(z-z0)*nx+x-x0,v=a[n],q=u[n],X=(i-VX)*s,Z=(j-VY)*s,off=HIDE.has(v),qx=X+s/2-cx,qy=Z+s/2-cy,sx=cx+qx*co-qy*si,sy=cy+qx*si+qy*co;if(ROT&&(sx<-pad||sy<-pad||sx>W+pad||sy>CH+pad))continue;
+for(let j=j0;j<j1;j++)for(let i=i0;i<i1;i++){const x=b[0]+i,z=b[1]+j;const v=val(x,z),q=v?0:under3(x,z);if(!v&&!q)continue;const X=(i-VX)*s,Z=(j-VY)*s,off=HIDE.has(v),qx=X+s/2-cx,qy=Z+s/2-cy,sx=cx+qx*co-qy*si,sy=cy+qx*si+qy*co;if(ROT&&(sx<-pad||sy<-pad||sx>W+pad||sy>CH+pad))continue;
 if(v){g.fillStyle=mats[v][1];if(off)g.globalAlpha=.12}else if(q&&!HIDE.has(q)){g.fillStyle=mats[q][1];g.globalAlpha=.22}else continue;g.fillRect(X,Z,s+.4,s+.4);g.globalAlpha=1;
 if(v&&!off&&s>=5&&BW>0){const c=parseInt(mats[v][1].slice(1),16),pale=.3*(c>>16)+.59*(c>>8&255)+.11*(c&255)>195,t=Math.min(s*.35,BW*(pale?Math.max(1.5,Math.min(3,s*.12)):.6));g.strokeStyle=pale?'#333':'#0005';g.lineWidth=t;g.strokeRect(X+t/2,Z+t/2,s-t,s-t)}
-if(NUM&&v&&!off&&s>=8){g.fillStyle=dark(mats[v][1])?'#fff':'#111';g.font=`600 ${Math.min(18,s*.75)}px sans-serif`;g.textAlign='center';if(ROT){g.save();g.setTransform(d,0,0,d,sx*d,sy*d);g.fillText(run(x,z,v),0,s*.28,s);g.restore()}else g.fillText(run(x,z,v),X+s/2,Z+s*.78,s);g.textAlign='left'}if(v&&dn&&dn.has(x+','+z)){g.fillStyle='rgba(75,75,75,.78)';g.fillRect(X,Z,s,s)}}
+if(NUM&&v&&!off&&s>=8&&(!SIDE||val(x,z+1)!=v)){const p=to3(x,z),r=run(...p,v);g.fillStyle=dark(mats[v][1])?'#fff':'#111';g.font=`600 ${Math.min(18,s*.75)}px sans-serif`;g.textAlign='center';if(ROT){g.save();g.setTransform(d,0,0,d,sx*d,sy*d);g.fillText(r,0,s*.28,s);g.restore()}else g.fillText(r,X+s/2,Z+s*.78,s);g.textAlign='left'}if(v&&isDone(...to3(x,z))){g.fillStyle='rgba(75,75,75,.78)';g.fillRect(X,Z,s,s)}}
 const line=(m,p,vert)=>{if(s<5&&!m)return;g.fillStyle=m?'#1d4fa888':'#0002';vert?g.fillRect(p,(j0-VY)*s,m?1:.5,(j1-j0)*s):g.fillRect((i0-VX)*s,p,(i1-i0)*s,m?1:.5)};
-for(let i=i0;i<=i1;i++)line(H.f(b[0]+i)%10==0,(i-VX)*s,1);for(let j=j0;j<=j1;j++)line(V.f(b[1]+j)%10==0,(j-VY)*s,0);
+for(let i=i0;i<=i1;i++)line(AU.f(b[0]+i)%10==0,(i-VX)*s,1);for(let j=j0;j<=j1;j++)line(AV.f(b[1]+j)%10==0,(j-VY)*s,0);
 // Edge labels stay upright. Each sits where its row or column meets the top or left edge of the screen.
 const labels=()=>{g.setTransform(d,0,0,d,0,0);g.font='600 11px sans-serif';const st=s*10<44?20:10,flat=Math.abs(co)>=Math.abs(si),tag=(t,x,y)=>{const w=g.measureText(t).width+4;g.fillStyle='#ffffffe0';g.fillRect(x,y,w,13);g.fillStyle='#1d4fa8';g.fillText(t,x+2,y+10)};
 const top=(t,x)=>{if(x>30&&x<W-20)tag(t,ROT?x-14:x+1,0)},left=(t,y)=>{if(y>14&&y<CH-10)tag(t,0,ROT?y-6:y+1)},m=ROT?.5:0;
-for(let i=i0;i<i1;i++)if(H.f(b[0]+i)%st==0){const p=(i+m-VX)*s-cx,t=H.ax+' '+H.f(b[0]+i);flat?top(t,cx+p*co-si*((-cy-p*si)/co)):left(t,cy+p*si+co*((cx+p*co)/si))}
-for(let j=j0;j<j1;j++)if(V.f(b[1]+j)%st==0){const p=(j+m-VY)*s-cy,t=V.ax+' '+V.f(b[1]+j);flat?left(t,cy+p*co+si*((p*si-cx)/co)):top(t,cx-p*si+co*((-cy-p*co)/si))}};
+for(let i=i0;i<i1;i++)if(AU.f(b[0]+i)%st==0){const p=(i+m-VX)*s-cx,t=AU.ax+' '+AU.f(b[0]+i);flat?top(t,cx+p*co-si*((-cy-p*si)/co)):left(t,cy+p*si+co*((cx+p*co)/si))}
+for(let j=j0;j<j1;j++)if(AV.f(b[1]+j)%st==0){const p=(j+m-VY)*s-cy,t=AV.ax+' '+AV.f(b[1]+j);flat?left(t,cy+p*co+si*((p*si-cx)/co)):top(t,cx-p*si+co*((-cy-p*co)/si))}};
 const ring=(x,z,c,w)=>{g.strokeStyle=c;g.lineWidth=w;g.strokeRect((x-b[0]-VX)*s+w/2,(z-b[1]-VY)*s+w/2,s-w,s-w)};
 if(MULTI){g.fillStyle='#00b7ff66';SEL.forEach(([x,z])=>g.fillRect((x-b[0]-VX)*s,(z-b[1]-VY)*s,s,s));const t=Math.max(1,Math.min(2,s*.15));SEL.forEach(([x,z])=>ring(x,z,'#0077c8',t));const f=SEL.values().next().value;if(f){const w=Math.max(3,s*.18);ring(f[0],f[1],'#fff',w+2);ring(f[0],f[1],'#e0115f',w)}
 if(BOXD){const[a,c,d,e]=boxOf(BOXD);g.fillStyle='#00b7ff33';g.strokeStyle='#0077c8';g.lineWidth=2;g.setLineDash([6,4]);const q=[(a-b[0]-VX)*s,(c-b[1]-VY)*s,(d-a+1)*s,(e-c+1)*s];g.fillRect(...q);g.strokeRect(...q);g.setLineDash([])}}
 else if(sel)ring(sel[0],sel[1],'#e0115f',2.5);
 // A block that was just looked up pulses for a moment, then keeps a plain ring until the next tap.
-if(PIN&&PIN.y==Y){const t=(performance.now()-PIN.t)/2400;ring(PIN.x,PIN.z,'#fff',Math.max(3,s*.18)+2);ring(PIN.x,PIN.z,'#e0115f',Math.max(3,s*.18));
-if(t<1&&!calm()){const q=t*3%1,r=s*(.5+q*1.6);g.globalAlpha=1-q;g.strokeStyle='#e0115f';g.lineWidth=5;g.strokeRect((PIN.x-b[0]-VX+.5)*s-r,(PIN.z-b[1]-VY+.5)*s-r,r*2,r*2);g.globalAlpha=1;render()}}
+if(pinned()){const t=(performance.now()-PIN.t)/2400,[pu,pv]=uv(PIN.x,PIN.y,PIN.z);ring(pu,pv,'#fff',Math.max(3,s*.18)+2);ring(pu,pv,'#e0115f',Math.max(3,s*.18));
+if(t<1&&!calm()){const q=t*3%1,r=s*(.5+q*1.6);g.globalAlpha=1-q;g.strokeStyle='#e0115f';g.lineWidth=5;g.strokeRect((pu-b[0]-VX+.5)*s-r,(pv-b[1]-VY+.5)*s-r,r*2,r*2);g.globalAlpha=1;render()}}
 labels()}
+const pinned=()=>PIN&&dep(PIN.x,PIN.y,PIN.z)==cur();
 const calm=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 const boxOf=q=>{const b=box(),c=(v,a,z)=>Math.max(a,Math.min(z,v)),x=[c(q[0],b[0],b[2]),c(q[2],b[0],b[2])],z=[c(q[1],b[1],b[3]),c(q[3],b[1],b[3])];return[Math.min(...x),Math.min(...z),Math.max(...x),Math.max(...z)]};
 
 // Every block of each kind on this layer, inside the chosen area.
-function here(){const b=box(),a=lay(Y),m={};for(let z=Math.max(b[1],z0);z<=Math.min(b[3],z0+nz-1);z++)for(let x=Math.max(b[0],x0);x<=Math.min(b[2],x0+nx-1);x++){const v=a[(z-z0)*nx+x-x0];if(v){const e=m[v]||(m[v]={n:0,d:0,c:[]});e.n++;e.c.push([x,Y,z]);if(isDone(x,Y,z))e.d++}}return m}
-function draw(){SEL.forEach(([x,z],k)=>{if(HIDE.has(at(x,Y,z)))SEL.delete(k)}); // hiding a block also drops it from the selection
+function here(){const b=box(),m={};for(let v=b[1];v<=b[3];v++)for(let u=b[0];u<=b[2];u++){const p=to3(u,v),k=at(...p);if(k){const e=m[k]||(m[k]={n:0,d:0,c:[]});e.n++;e.c.push(p);if(isDone(...p))e.d++}}return m}
+function draw(){SEL.forEach(([x,z],k)=>{if(HIDE.has(val(x,z)))SEL.delete(k)}); // hiding a block also drops it from the selection
 const L_=here();K?render():reset();
 info();
-$('sa').value=A;const fj=JUMPS.findIndex(j=>j[0]==Y);$('sf').value=fj<0?'':fj;$('fy').textContent='Y '+gy(Y);$('ln').textContent='Y '+gy(Y)+(nameY(Y)?', '+nameY(Y):'');$('lay').value=Y;$('dn').disabled=$('fdn').disabled=Y<=ymin;$('up').disabled=$('fup').disabled=Y>=ymax;
+jumpsUI();const[e0,e1]=ends(),c0=cur(),mk=[...$('jumps').children].findIndex(q=>+q.dataset.y==c0);$('sa').value=A;$('sf').value=mk<0?'':mk;$('fy').textContent=slice(c0);
+$('ln').textContent=SIDE?`${cap(SIDE)} side, ${slice(S)}`:'Y '+gy(Y)+(nameY(Y)?', '+nameY(Y):'');$('lay').min=SIDE?0:ymin;$('lay').max=SIDE?Math.abs(e1-e0):ymax;$('lay').value=SIDE?Math.abs(S-e0):Y;$('dn').disabled=$('fdn').disabled=c0==e0;$('up').disabled=$('fup').disabled=c0==e1;
 const all=Object.entries(L_).map(([k,e])=>({v:+k,...e,on:!HIDE.has(+k),ok:e.d==e.n})),tn=all.reduce((q,e)=>q+e.n,0),td=all.reduce((q,e)=>q+e.d,0);
-$('lp').textContent=tn?`${fmt(td)} of ${fmt(tn)} blocks done on this layer in ${AREAS[A][0]}`:'Nothing to place here on this layer.';
+$('lp').textContent=tn?`${fmt(td)} of ${fmt(tn)} blocks done ${SIDE?'in this row':'on this layer'} in ${AREAS[A][0]}`:`Nothing to place here ${SIDE?'in this row':'on this layer'}.`;
 const nm=e=>mats[e.v][0];all.sort((p,q)=>DIR*(SORT=='n'?p.n-q.n:SORT=='h'?q.on-p.on:SORT=='c'?p.ok-q.ok:nm(p).localeCompare(nm(q)))||nm(p).localeCompare(nm(q)));$('all').disabled=!HIDE.size;
 const grp=e=>SORT=='h'?(e.on?'Visible':'Hidden'):SORT=='c'?(e.ok?'Checked off':'Not checked off'):'';
 const focus=document.activeElement?.closest?.('#lk')&&document.activeElement.dataset;
-$('lk').innerHTML=all.length?all.map((e,i)=>{const G=grp(e),m=mats[e.v];return(G&&(!i||grp(all[i-1])!=G)?`<li class="grp">${G} (${all.filter(q=>grp(q)==G).length})</li>`:'')+`<li><label class="ck"><small>${e.ok?'Done':e.d?'Partly':'To do'}</small><input type="checkbox" data-d="${e.v}" ${e.ok?'checked':''} aria-label="${esc(m[0])} done on this layer"></label><span class="sw" style="background:${m[1]}"></span><span class="nm">${esc(m[0])}</span><b>${e.d&&!e.ok?fmt(bed(e.v,e.d))+' / ':''}${fmt(bed(e.v,e.n))}</b><span class="ck"><small>${e.on?'Shown':'Hidden'}</small><button data-v="${e.v}" aria-pressed="${e.on}" aria-label="${e.on?'Hide':'Show'} ${esc(m[0])}">${eye(e.on)}</button></span></li>`}).join(''):'<li>Nothing in this area on this layer.</li>';
+$('lk').innerHTML=all.length?all.map((e,i)=>{const G=grp(e),m=mats[e.v];return(G&&(!i||grp(all[i-1])!=G)?`<li class="grp">${G} (${all.filter(q=>grp(q)==G).length})</li>`:'')+`<li><label class="ck"><small>${e.ok?'Done':e.d?'Partly':'To do'}</small><input type="checkbox" data-d="${e.v}" ${e.ok?'checked':''} aria-label="${esc(m[0])} done on this layer"></label><span class="sw" style="background:${m[1]}"></span><span class="nm">${esc(m[0])}</span><b>${e.d&&!e.ok?fmt(bed(e.v,e.d))+' / ':''}${fmt(bed(e.v,e.n))}</b><span class="ck"><small>${e.on?'Shown':'Hidden'}</small><button data-v="${e.v}" aria-pressed="${e.on}" aria-label="${e.on?'Hide':'Show'} ${esc(m[0])}">${eye(e.on)}</button></span></li>`}).join(''):`<li>Nothing in this area ${SIDE?'in this row':'on this layer'}.</li>`;
 $('lk').querySelectorAll('input').forEach(q=>{const e=L_[q.dataset.d];q.indeterminate=e.d>0&&e.d<e.n});
 if(focus){const q=focus.d?`[data-d="${focus.d}"]`:`[data-v="${focus.v}"]`;$('lk').querySelector(q)?.focus({preventScroll:true})}
-[...$('areas').children].forEach((q,i)=>q.setAttribute('aria-pressed',i==A));[...$('jumps').children].forEach(q=>q.setAttribute('aria-pressed',+q.dataset.y==Y));keep()}
+[...$('areas').children].forEach((q,i)=>q.setAttribute('aria-pressed',i==A));[...$('jumps').children].forEach(q=>q.setAttribute('aria-pressed',+q.dataset.y==cur()));keep()}
 
 /* ---- what's selected ---- */
-const colOf=(x,z)=>{const v=at(x,Y,z),n=v?(STACK?run(x,z,v):1):0;return Array.from({length:n},(_,i)=>[x,Y+i,z])},picked=()=>[...SEL.values()].flatMap(([x,z])=>colOf(x,z));
+const up3=([x,y,z],all)=>{const v=at(x,y,z);return Array.from({length:v?all?run(x,y,z,v):1:0},(_,i)=>[x,y+i,z])},colOf=(u,v)=>up3(to3(u,v),STACK&&!SIDE),picked=()=>[...SEL.values()].flatMap(([x,z])=>colOf(x,z));
 const ext=c=>c.reduce((e,[x,y,z])=>[Math.min(e[0],x),Math.max(e[1],x),Math.min(e[2],y),Math.max(e[3],y),Math.min(e[4],z),Math.max(e[5],z)],[1e9,-1e9,1e9,-1e9,1e9,-1e9]);
 const kinds=c=>{const m=new Map;c.forEach(p=>{const n=mats[at(...p)][0];m.set(n,(m.get(n)||0)+1)});return[...m].sort((a,b)=>b[1]-a[1])};
 const spanY=e=>'Y '+gy(e[2])+(e[3]>e[2]?' to '+gy(e[3]):'');
 // One line for the activity log, in world coordinates.
 const describe=c=>{if(c.length==1)return`${mats[at(...c[0])][0]} at ${spot(...c[0])}`;const k=kinds(c),e=ext(c);return`${k.slice(0,3).map(([n,q])=>`${n} ${fmt(q)}`).join(', ')}${k.length>3?`, ${k.length-3} more types`:''}. ${spanXZ(e[0],e[1],e[4],e[5])}, ${spanY(e)}`};
 let MORE=false;const UNDO=[];
-function info(){const I=$('info'),B=$('mark');$('stackg').hidden=!MULTI;$('undo').disabled=!UNDO.length;$('mx').hidden=!MULTI||!SEL.size;$('mx').textContent=`Deselect ${fmt(SEL.size)}`;$('mm').hidden=MULTI?!SEL.size:!sel;
-if(!MULTI){const v=sel?at(sel[0],Y,sel[1]):0,d=v&&prog.done.get(Y)?.get(sel[0]+','+sel[1]),w=d&&whoWhen(d);B.hidden=!v;B.textContent=d?'Reset':'Complete';
-I.innerHTML=!sel?'<span class="sz">Tap a block to see its details.</span>':`<b>${spot(sel[0],Y,sel[1])}</b> · ${v?esc(mats[v][0]):'Empty'}${v?`<br>Stack height ${run(sel[0],sel[1],v)} · ${d?'Completed'+(w?` by <b>${esc(w.name)}</b>, ${when(w.at)}`:''):'Not completed'}`:''}`;return}
+function info(){const I=$('info'),B=$('mark');$('stackb').hidden=!MULTI||!!SIDE||!SEL.size;$('undo').disabled=!UNDO.length;$('mx').hidden=!MULTI||!SEL.size;$('mx').textContent=`Deselect ${fmt(SEL.size)}`;$('mm').hidden=MULTI?!SEL.size:!sel;
+if(!MULTI){const p=sel&&to3(...sel),v=p?at(...p):0,d=v&&prog.done.get(p[1])?.get(p[0]+','+p[2]),w=d&&whoWhen(d);B.hidden=!v;B.textContent=d?'Reset':'Complete';
+I.innerHTML=!sel?'<span class="sz">Tap a block to see its details.</span>':`<b>${spot(...p)}</b> · ${v?esc(mats[v][0]):'Empty'}${v?`<br>Stack height ${run(...p,v)} · ${d?'Completed'+(w?` by <b>${esc(w.name)}</b>, ${when(w.at)}`:''):'Not completed'}`:''}`;return}
 const c=picked(),dn=c.filter(p=>isDone(...p)).length;B.hidden=!c.length;B.textContent=c.length&&dn==c.length?'Reset':'Complete';
-if(!c.length&&PIN&&PIN.y==Y){const v=at(PIN.x,Y,PIN.z);I.innerHTML=`<b>${spot(PIN.x,Y,PIN.z)}</b> · ${v?esc(mats[v][0]):'Empty'}<br><span class="sz">Tap it to select it.</span>`;return}
+if(!c.length&&pinned()){const v=at(PIN.x,PIN.y,PIN.z);I.innerHTML=`<b>${spot(PIN.x,PIN.y,PIN.z)}</b> · ${v?esc(mats[v][0]):'Empty'}<br><span class="sz">Tap it to select it.</span>`;return}
 if(!c.length){I.innerHTML='<span class="sz">Tap blocks or drag a box to select. To move the map, drag with two fingers, or hold Control, Command or the space bar while you drag.</span>';return}
 const e=ext(c),k=kinds(c),f=SEL.values().next().value,m=MORE?k:k.slice(0,3);
-I.innerHTML=`<b>${fmt(c.length)} block${c.length>1?'s':''}</b> · ${e[1]-e[0]+1} × ${e[5]-e[4]+1}${STACK?` × ${e[3]-e[2]+1} high`:''} · ${fmt(dn)} done<br>${m.map(([n,q])=>`${esc(n)} <b>${fmt(q)}</b>`).join(' · ')}${k.length>3?` <button id="more" class="link">${MORE?'less':`+${k.length-3} more`}</button>`:''}<br><span class="first" aria-hidden="true"></span>First: ${spot(f[0],Y,f[1])}${c.length>1?` · Covers ${spanXZ(e[0],e[1],e[4],e[5])}${STACK?', '+spanY(e):''}`:''}`;
+I.innerHTML=`<b>${fmt(c.length)} block${c.length>1?'s':''}</b> · ${SIDE?`${Math.max(e[1]-e[0],e[5]-e[4])+1} wide × ${e[3]-e[2]+1} high`:`${e[1]-e[0]+1} × ${e[5]-e[4]+1}${STACK?` × ${e[3]-e[2]+1} high`:''}`} · ${fmt(dn)} done<br>${m.map(([n,q])=>`${esc(n)} <b>${fmt(q)}</b>`).join(' · ')}${k.length>3?` <button id="more" class="link">${MORE?'less':`+${k.length-3} more`}</button>`:''}<br><span class="first" aria-hidden="true"></span>First: ${spot(...to3(...f))}${c.length>1?` · Covers ${spanXZ(e[0],e[1],e[4],e[5])}${STACK||SIDE?', '+spanY(e):''}`:''}`;
 const b=$('more');if(b)b.onclick=()=>{MORE=!MORE;info()}}
 function change(sets){const n=sets.reduce((a,[c])=>a+c.length,0);if(n>1000&&!confirm(`Change ${fmt(n)} blocks at once?`))return draw();
 const did=sets.map(([c,on])=>[prog.mark(c,on,describe),on]).filter(([c])=>c.length);if(did.length){UNDO.push(did);if(UNDO.length>20)UNDO.shift()}sync()}
@@ -138,20 +160,30 @@ e.textContent=s=='error'?x:s=='offline'?'Offline.'+(x?` ${fmt(x)} change${x>1?'s
 onUsers(()=>info());
 
 /* ---- controls ---- */
-$('areas').innerHTML=AREAS.map((a,i)=>`<button data-i="${i}">${esc(a[0])}</button>`).join('');$('jumps').innerHTML=JUMPS.map(j=>`<button data-y="${+j[0]}">${esc(j[1])}</button>`).join('');
-$('lay').min=ymin;$('lay').max=ymax;
+$('areas').innerHTML=AREAS.map((a,i)=>`<button data-i="${i}">${esc(a[0])}</button>`).join('');
+// Shortcuts: floors when you look from above, and the main walls when you look from a side.
+let JK='';function jumpsUI(){const k=SIDE+A+slice(0);if(k==JK)return;JK=k;const o=SIDE?walls().map((w,i)=>[w,`Wall ${i+1}: ${slice(w)}`]):JUMPS;$('jumps').innerHTML=o.map(j=>`<button data-y="${+j[0]}">${esc(j[1])}</button>`).join('');$('sf').innerHTML=`<option value="" hidden>${SIDE?'Other row':'Single layer'}</option>`+o.map((j,i)=>`<option value="${i}">${esc(j[1])}</option>`).join('')}
 $('lk').onclick=e=>{const q=e.target.closest('button');if(!q)return;const v=+q.dataset.v;HIDE.has(v)?HIDE.delete(v):HIDE.add(v);draw()};
 $('all').onclick=()=>{HIDE.clear();draw()};$('none').onclick=()=>{$('lk').querySelectorAll('button').forEach(q=>HIDE.add(+q.dataset.v));draw()};
 $('lk').onchange=e=>{const v=e.target.dataset.d;if(v)mark(here()[v].c,e.target.checked)};
 const upBtn=()=>{$('totop').hidden=$('layers').getBoundingClientRect().top>0};addEventListener('scroll',upBtn,{passive:true});upBtn();$('totop').onclick=()=>scrollTo({top:0,behavior:'smooth'});
-$('areas').onclick=e=>{const i=e.target.dataset.i;if(i){A=+i;sel=PIN=null;unpick();K=0;draw()}};$('jumps').onclick=e=>{const y=e.target.dataset.y;if(y)goY(+y)};
-const goY=y=>{y=clampY(y);if(y!=Y){unpick();PIN=null}Y=y;draw()};$('lay').oninput=e=>goY(+e.target.value);$('dn').onclick=$('fdn').onclick=()=>goY(Y-1);$('up').onclick=$('fup').onclick=()=>goY(Y+1);
+$('areas').onclick=e=>{const i=e.target.dataset.i;if(i){A=+i;sel=PIN=null;unpick();K=0;draw()}};$('jumps').onclick=e=>{const y=e.target.dataset.y;if(y)go(+y)};
+const goY=y=>{y=clampY(y);if(y!=Y){unpick();PIN=null}Y=y;draw()};
+const goS=n=>{const[a,z]=ends();n=Math.max(Math.min(a,z),Math.min(Math.max(a,z),n));if(n!=S){unpick();PIN=null}S=n;draw()},go=n=>SIDE?goS(n):goY(n);
+$('lay').oninput=e=>go(SIDE?ends()[0]+IN()*e.target.value:+e.target.value);$('dn').onclick=$('fdn').onclick=()=>go(SIDE?S-IN():Y-1);$('up').onclick=$('fup').onclick=()=>go(SIDE?S+IN():Y+1);
+/* ---- looking from above or from a side ---- */
+function viewUI(){const w=!!SIDE,set=(i,t,l)=>{$(i).textContent=t;$(i).setAttribute('aria-label',l)};$('view').value=SIDE;$('cb').hidden=w;$('face').textContent=w?`Facing ${side({front:2,back:0,left:3,right:1}[SIDE])}`:'';$('slg').textContent=w?'Row':'Layer';$('sfg').textContent=w?'Area and wall':'Area and floor';
+set('dn',w?'Closer':'Down',w?'Row closer to you':'Layer down');set('up',w?'Deeper':'Up',w?'Row farther in':'Layer up');set('fdn',w?'◀':'▼',w?'Row closer to you':'Layer down');set('fup',w?'▶':'▲',w?'Row farther in':'Layer up');$('fph').textContent=w?'Blocks in this row':'Blocks on this layer';$('fp2').setAttribute('aria-label',$('fph').textContent);$('fpn').textContent=`Ticking a box completes every one of that block ${w?'in this row':'on this layer'} only, in the area you’re viewing. It ticks itself once they’re all done.`}
+function setView(v,p,n){if(!SIDE)RTOP=ROT;cancelAnimationFrame(spin);SIDE=v;ROT=v?0:RTOP;sel=PIN=null;unpick();K=0;if(v)S=n??(p?dep(...p):walls()[0]??ends()[0]);viewUI();compass();if(p)show(...p);else v?goS(S):draw()}
+// The side to look at a block from: along the wall it's part of, from the emptier side.
+function facing(x,y,z){let a=0,b=0;const n=[0,0,0,0];for(let h=-3;h<9;h++){if(y+h<1)continue;for(let d=-8;d<9;d++){a+=!!at(x+d,y+h,z);b+=!!at(x,y+h,z+d)}for(let d=1;d<nz;d++){n[0]+=!!at(x,y+h,z+d);n[1]+=!!at(x,y+h,z-d)}for(let d=1;d<nx;d++){n[2]+=!!at(x-d,y+h,z);n[3]+=!!at(x+d,y+h,z)}}return a>=b?n[0]<=n[1]?'front':'back':n[2]<=n[3]?'left':'right'}
+$('view').onchange=e=>{const v=e.target.value,f=SEL.values().next().value||sel,p=f&&to3(...f);setView(v,p&&at(...p)&&(!v||!SIDE&&facing(...p)==v)?p:null)};
 $('mark').onclick=()=>{const c=target().cells;mark(c,!c.every(p=>isDone(...p)))};
 $('mode').onclick=e=>{const m=e.target.dataset.m;if(!m)return;MULTI=m=='multi';const f=SEL.values().next().value;PIN=null;if(!MULTI){if(f)sel=f;unpick()}[...$('mode').children].forEach(q=>q.setAttribute('aria-pressed',q.dataset.m==m));cv.style.cursor=MULTI?'crosshair':'';info();render()};
 $('stackb').onclick=e=>{const m=e.target.dataset.s;if(!m)return;STACK=m=='1';[...$('stackb').children].forEach(q=>q.setAttribute('aria-pressed',q.dataset.s==m));info()};
 $('mx').onclick=()=>{unpick();info();render()};
 $('undo').onclick=()=>{const u=UNDO.pop();if(u)u.forEach(([c,on])=>prog.mark(c,!on,q=>'Undo. '+describe(q)));sync()};
-const column=()=>{const v=at(sel[0],Y,sel[1]),n=v?run(sel[0],sel[1],v):0;return Array.from({length:n},(_,i)=>[sel[0],Y+i,sel[1]])};
+const column=()=>up3(to3(...sel),true);
 const P=new Map();let moved=0,gs=1,last={};
 const pos=e=>{const r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
 const cell=p=>{const[x,y]=um(p),b=box();return[b[0]+Math.floor(VX+x/K),b[1]+Math.floor(VY+y/K)]};let boxing=false,twist=0,turning=false;
@@ -165,21 +197,21 @@ cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);if(!P.size){moved=0;btn=e
 cv.onpointermove=e=>{const p=P.get(e.pointerId);if(!p)return;const n=pos(e),q=[...P].find(r=>r[0]!=e.pointerId);moved+=Math.hypot(n[0]-p[0],n[1]-p[1]);P.set(e.pointerId,n);if(Math.hypot(n[0]-from[0],n[1]-from[1])>10)clearTimeout(holdT);if(held)return;
 if(q){const t=q[1],d0=Math.hypot(p[0]-t[0],p[1]-t[1]),d1=Math.hypot(n[0]-t[0],n[1]-t[1]);const v=turn((n[0]-p[0])/2,(n[1]-p[1])/2,-ROT),mid=[(n[0]+t[0])/2,(n[1]+t[1])/2];VX-=v[0]/K;VY-=v[1]/K;if(d0)zoom(d1/d0,...mid);
 // A pinch always wobbles a little, so turning starts only after a clear twist.
-const by=norm(Math.atan2(n[1]-t[1],n[0]-t[0])-Math.atan2(p[1]-t[1],p[0]-t[0]));if(d0>20){twist+=by;if(turning)setRot(ROT+by,mid);else if(Math.abs(twist)>.17)turning=true}}else if(boxing){const c=cell(n);BOXD[2]=c[0];BOXD[3]=c[1];if(moved>=8)render()}else{const v=turn(n[0]-p[0],n[1]-p[1],-ROT);VX-=v[0]/K;VY-=v[1]/K;render()}};
+if(SIDE)return;const by=norm(Math.atan2(n[1]-t[1],n[0]-t[0])-Math.atan2(p[1]-t[1],p[0]-t[0]));if(d0>20){twist+=by;if(turning)setRot(ROT+by,mid);else if(Math.abs(twist)>.17)turning=true}}else if(boxing){const c=cell(n);BOXD[2]=c[0];BOXD[3]=c[1];if(moved>=8)render()}else{const v=turn(n[0]-p[0],n[1]-p[1],-ROT);VX-=v[0]/K;VY-=v[1]/K;render()}};
 const lift=()=>{if(turning&&P.size==2){turning=false;settle()}};
 cv.onpointerup=e=>{lift();clearTimeout(holdT);
 if(held){if(P.size==1)held=false;P.delete(e.pointerId);return}
 if(P.size==1&&moved<8&&(btn==2||ctx)){P.delete(e.pointerId);boxing=false;BOXD=null;openMenu(cell(pos(e)),e.clientX,e.clientY);return}
 if(P.size==1&&moved<8&&btn==0){PIN=null;if(MULTI&&!boxing)boxing=true}
-if(MULTI&&P.size==1&&boxing){const ok=(x,z)=>{const v=at(x,Y,z);return v&&!HIDE.has(v)},b=box();if(moved<8){const[x,z]=cell(pos(e)),k=x+','+z;if(SEL.has(k))SEL.delete(k);else if(x>=b[0]&&x<=b[2]&&z>=b[1]&&z<=b[3]&&ok(x,z))SEL.set(k,[x,z])}
+if(MULTI&&P.size==1&&boxing){const ok=(x,z)=>{const v=val(x,z);return v&&!HIDE.has(v)},b=box();if(moved<8){const[x,z]=cell(pos(e)),k=x+','+z;if(SEL.has(k))SEL.delete(k);else if(x>=b[0]&&x<=b[2]&&z>=b[1]&&z<=b[3]&&ok(x,z))SEL.set(k,[x,z])}
 else{const[a,c,d,q]=boxOf(BOXD),r=BOXD[2]<BOXD[0],t=BOXD[3]<BOXD[1];for(let j=0;j<=q-c;j++)for(let i=0;i<=d-a;i++){const x=r?d-i:a+i,z=t?q-j:c+j;if(ok(x,z))SEL.set(x+','+z,[x,z])}}boxing=false;BOXD=null;info();render()}
-else if(P.size==1&&moved<8&&!MULTI&&btn==0){sel=cell(pos(e));const k=sel[0]+','+Y+','+sel[1],t=Date.now(),v=at(sel[0],Y,sel[1]);
+else if(P.size==1&&moved<8&&!MULTI&&btn==0){sel=cell(pos(e));const c3=to3(...sel),k=c3.join(),t=Date.now(),v=at(...c3);
 if(last.k==k&&t-last.t<450)last.n++;else last={k,n:1,all:!!v&&column().every(c=>isDone(...c))};last.t=t;
-if(v&&last.n==2)mark([[sel[0],Y,sel[1]]],!isDone(sel[0],Y,sel[1]));if(v&&last.n==3){mark(column(),!last.all);last={}}draw()}P.delete(e.pointerId)};cv.onpointercancel=e=>{lift();clearTimeout(holdT);held=false;P.delete(e.pointerId);boxing=false;BOXD=null;render()};
+if(v&&last.n==2)mark([c3],!isDone(...c3));if(v&&last.n==3){mark(column(),!last.all);last={}}draw()}P.delete(e.pointerId)};cv.onpointercancel=e=>{lift();clearTimeout(holdT);held=false;P.delete(e.pointerId);boxing=false;BOXD=null;render()};
 const lock=on=>{on=on||FULL;document.documentElement.style.overflow=document.body.style.overflow=on?'hidden':''};
 $('map').addEventListener('pointerenter',e=>{if(e.pointerType=='mouse'){HOVER=true;lock(true)}});$('map').addEventListener('pointerleave',e=>{if(e.pointerType=='mouse'){HOVER=false;lock(false)}});
 $('map').addEventListener('wheel',e=>{e.preventDefault();e.stopPropagation();zoom(Math.exp(-e.deltaY*(e.deltaMode?30:1)*(e.ctrlKey?.01:.002)),...pos(e))},{passive:false});
-let gr=0,gt=false;cv.addEventListener('gesturestart',e=>{e.preventDefault();gs=1;gr=0;gt=false});cv.addEventListener('gestureend',e=>{e.preventDefault();if(gt&&!P.size)settle();gt=false});cv.addEventListener('gesturechange',e=>{e.preventDefault();if(!P.size){zoom(e.scale/gs,...pos(e));gs=e.scale;if(gt)setRot(ROT+(e.rotation-gr)*Math.PI/180,pos(e));else if(Math.abs(e.rotation)>10)gt=true;gr=e.rotation}});
+let gr=0,gt=false;cv.addEventListener('gesturestart',e=>{e.preventDefault();gs=1;gr=0;gt=false});cv.addEventListener('gestureend',e=>{e.preventDefault();if(gt&&!P.size)settle();gt=false});cv.addEventListener('gesturechange',e=>{e.preventDefault();if(!P.size){zoom(e.scale/gs,...pos(e));gs=e.scale;if(SIDE)return;if(gt)setRot(ROT+(e.rotation-gr)*Math.PI/180,pos(e));else if(Math.abs(e.rotation)>10)gt=true;gr=e.rotation}});
 $('comp').onclick=()=>glide(0);$('rot').onclick=()=>glide(Math.round(ROT/(Math.PI/2))*Math.PI/2+Math.PI/2);
 $('zin').onclick=()=>zoom(1.4);$('zout').onclick=()=>zoom(1/1.4);$('zfit').onclick=()=>reset(fitK());
 $('bw').value=BW;$('bw').oninput=e=>{BW=+e.target.value;keep();render()};
@@ -210,8 +242,8 @@ addEventListener('keydown',e=>{if(e.key!='Escape')return;const o=POPS.find(p=>!$
 
 /* ---- go to a block ---- */
 // Opens the block's layer, and a wider area if the current one doesn't reach it, then centers it and makes it pulse.
-function show(x,y,z){if(y!=Y)goY(y);if(!inMap([x,z])){const size=b=>(b[2]-b[0])*(b[3]-b[1]),i=AREAS.map((a,i)=>[a[1],i]).filter(([b])=>x>=b[0]&&x<=b[2]&&z>=b[1]&&z<=b[3]).sort((p,q)=>size(q[0])-size(p[0]))[0]?.[1];if(i==null)return false;A=i;unpick();K=0;draw()}
-K=Math.max(K,Math.min(28,Math.max(18,cv.clientWidth/30)));const b=box();VX=x-b[0]+.5-cv.clientWidth/2/K;VY=z-b[1]+.5-cv.clientHeight/2/K;if(!MULTI)sel=[x,z];PIN={x,y,z,t:performance.now()};draw();return true}
+function show(x,y,z){const n=dep(x,y,z),has=b=>x>=b[0]&&x<=b[2]&&z>=b[1]&&z<=b[3];if(n!=cur()){unpick();SIDE?S=n:Y=n}if(!has(areaBox())){const size=b=>(b[2]-b[0])*(b[3]-b[1]),i=AREAS.map((a,i)=>[a[1],i]).filter(([b])=>x>=b[0]&&x<=b[2]&&z>=b[1]&&z<=b[3]).sort((p,q)=>size(q[0])-size(p[0]))[0]?.[1];if(i==null)return false;A=i;unpick();K=0;draw()}
+K=Math.max(K,Math.min(28,Math.max(18,cv.clientWidth/30)));const b=box(),q=uv(x,y,z);VX=q[0]-b[0]+.5-cv.clientWidth/2/K;VY=q[1]-b[1]+.5-cv.clientHeight/2/K;if(!MULTI)sel=q;PIN={x,y,z,t:performance.now()};draw();return true}
 const num=s=>{const n=parseFloat(String(s).replace(/[−–—]/g,'-').replace(/[^\d.-]/g,''));return Number.isFinite(n)?Math.floor(n):NaN};
 // Pasting or typing all three numbers into one box fills in the rest.
 GF.oninput=e=>{if(e.target.type=='checkbox'){FEET=e.target.checked;keep();return}const m=e.target.value.replace(/[−–—]/g,'-').match(/-?\d+(\.\d+)?/g);if(m?.length==3){[GF.x.value,GF.y.value,GF.z.value]=m}};
@@ -222,32 +254,35 @@ if(y<ymin||y>ymax){$('gsay').textContent=`That height is outside this blueprint.
 if(show(x,y,z))goTo(false);else $('gsay').textContent='That spot isn’t in any area of this blueprint.'};
 // Next to do: the closest unfinished block on this layer. Pressing again moves on to another one. When the layer is done it goes to the next layer up that isn't.
 let SEEN=new Set(),seenY=null;
-$('next').onclick=()=>{if(!prog.ready())return tip('Progress is still loading.');const b=box(),todo=y=>{const a=lay(y),r=[];for(let z=Math.max(b[1],z0);z<=Math.min(b[3],z0+nz-1);z++)for(let x=Math.max(b[0],x0);x<=Math.min(b[2],x0+nx-1);x++){const v=a[(z-z0)*nx+x-x0];if(v&&!HIDE.has(v)&&!isDone(x,y,z))r.push([x,z])}return r};
-let y=Y,r=todo(y);if(!r.length){for(let i=1;i<=ymax-ymin&&!r.length;i++){y=ymin+(Y-ymin+i)%(ymax-ymin+1);r=todo(y)}if(!r.length)return tip(HIDE.size?'Everything you’re showing here is done.':`Everything in ${AREAS[A][0]} is done.`);tip(`Layer Y ${gy(Y)} is done here. This is Y ${gy(y)}.`)}
-if(seenY!=y+':'+A){SEEN=new Set;seenY=y+':'+A}let left=r.filter(c=>!SEEN.has(c.join()));if(!left.length){SEEN.clear();left=r}
-const c=PIN&&PIN.y==Y?[PIN.x,PIN.z]:!MULTI&&sel?sel:cell([cv.clientWidth/2,cv.clientHeight/2]),n=left.reduce((m,p)=>{const d=(p[0]-c[0])**2+(p[1]-c[1])**2;return d<m[0]?[d,p]:m},[1/0])[1];SEEN.add(n.join());show(n[0],y,n[1])};
+$('next').onclick=()=>{if(!prog.ready())return tip('Progress is still loading.');const b=box(),was=cur(),[e0,e1]=ends(),d=e1<e0?-1:1,N=Math.abs(e1-e0)+1,put=n=>{SIDE?S=n:Y=n};
+const todo=()=>{const r=[];for(let v=b[1];v<=b[3];v++)for(let u=b[0];u<=b[2];u++){const p=to3(u,v),k=at(...p);if(k&&!HIDE.has(k)&&!isDone(...p))r.push([u,v])}return r};
+let r=todo(),n=was;for(let i=1;i<N&&!r.length;i++){n=e0+d*((Math.abs(was-e0)+i)%N);put(n);r=todo()}put(was);
+if(!r.length)return tip(HIDE.size?'Everything you’re showing here is done.':`Everything in ${AREAS[A][0]} is done.`);if(n!=was)tip(`${SIDE?'Row':'Layer'} ${slice(was)} is done here. This is ${slice(n)}.`);
+const key=SIDE+n+':'+A;if(seenY!=key){SEEN=new Set;seenY=key}let left=r.filter(c=>!SEEN.has(c.join()));if(!left.length){SEEN.clear();left=r}
+const c=PIN&&pinned()?uv(PIN.x,PIN.y,PIN.z):!MULTI&&sel?sel:cell([cv.clientWidth/2,cv.clientHeight/2]),m=left.reduce((m,p)=>{const d=(p[0]-c[0])**2+(p[1]-c[1])**2;return d<m[0]?[d,p]:m},[1/0])[1];SEEN.add(m.join());put(n);const p=to3(...m);put(was);show(...p)};
 
 /* ---- block actions ---- */
 let ONE=null; // the single block a menu was opened on, when it isn't part of the selection
-const target=()=>ONE?{cells:at(ONE[0],Y,ONE[1])?[[ONE[0],Y,ONE[1]]]:[],spots:[ONE]}:MULTI?{cells:picked(),spots:[...SEL.values()],many:true}:{cells:sel&&at(sel[0],Y,sel[1])?[[sel[0],Y,sel[1]]]:[],spots:sel?[sel]:[]};
-const stackOf=t=>t.spots.flatMap(([x,z])=>{const v=at(x,Y,z),n=v?run(x,z,v):0;return Array.from({length:n},(_,i)=>[x,Y+i,z])});
+const target=()=>{const f=ONE?[ONE]:MULTI?[...SEL.values()]:sel?[sel]:[],spots=f.map(q=>to3(...q));return{spots,cells:!ONE&&MULTI?picked():spots.filter(p=>at(...p)),many:!ONE&&MULTI}};
+const stackOf=t=>t.spots.flatMap(p=>up3(p,true));
 const closeMenu=()=>{$('menu').hidden=true;ONE=null};
 const ACTS={done:t=>mark(t.cells,true),reset:t=>mark(t.cells,false),flip:({cells:c})=>change([[c.filter(p=>!isDone(...p)),true],[c.filter(p=>isDone(...p)),false]]),
-stack:t=>mark(stackOf(t),true),unstack:t=>mark(stackOf(t),false),off:()=>{unpick();info();render()},
-copy:t=>{const c=t.cells.length?t.cells:t.spots.map(([x,z])=>[x,Y,z]),e=ext(c),a=w3(e[0],e[2],e[4]),b=w3(e[1],e[3],e[5]),lo=a.map((n,i)=>Math.min(n,b[i])),hi=a.map((n,i)=>Math.max(n,b[i])),s=(c.length>1?[...lo,...hi]:lo).join(' ');
+stack:t=>mark(stackOf(t),true),unstack:t=>mark(stackOf(t),false),off:()=>{unpick();info();render()},wall:t=>setView(facing(...t.spots[0]),t.spots[0]),layer:t=>setView('',t.spots[0]),
+copy:t=>{const c=t.cells.length?t.cells:t.spots,e=ext(c),a=w3(e[0],e[2],e[4]),b=w3(e[1],e[3],e[5]),lo=a.map((n,i)=>Math.min(n,b[i])),hi=a.map((n,i)=>Math.max(n,b[i])),s=(c.length>1?[...lo,...hi]:lo).join(' ');
 const no=()=>tip(s);navigator.clipboard?navigator.clipboard.writeText(s).then(()=>tip('Copied '+s),no):no()}};
-function fillMenu(){const t=target(),c=t.cells,dn=c.filter(p=>isDone(...p)).length,st=stackOf(t),sd=st.filter(p=>isDone(...p)).length,o=[],s=t.spots[0],v=at(s[0],Y,s[1]);
+function fillMenu(){const t=target(),c=t.cells,dn=c.filter(p=>isDone(...p)).length,st=stackOf(t),sd=st.filter(p=>isDone(...p)).length,o=[],s=t.spots[0],v=at(...s);
 if(dn<c.length)o.push(['done','Complete']);if(dn)o.push(['reset','Reset']);if(dn&&dn<c.length)o.push(['flip','Flip done and not done']);
 if(st.length>c.length){const n=t.spots.length>1?'full stacks':`full stack, ${st.length} high`;o.push(sd<st.length?['stack','Complete '+n]:['unstack','Reset '+n])}
+if(SIDE)o.push(['layer','View this layer']);else if(v)o.push(['wall','View this wall']);
 o.push(['copy',c.length>1?'Copy corner coordinates':'Copy coordinates']);if(t.many)o.push(['off',`Deselect ${fmt(SEL.size)}`]);
-$('menu').innerHTML=`<p><b>${t.many?`${fmt(c.length)} block${c.length>1?'s':''} selected`:v?esc(mats[v][0]):'Empty'}</b>${t.many?'':`<br>${spot(s[0],Y,s[1])}`}</p>`+o.map(([k,n])=>`<button data-k="${k}">${n}</button>`).join('')}
-function openMenu(c,px,py){if(!inMap(c))return;const k=c[0]+','+c[1];if(!MULTI){sel=c;last={};PIN=null;draw()}else if(!SEL.has(k)){ONE=c;PIN={x:c[0],y:Y,z:c[1],t:-1e9};render()}popMenu(px,py)}
+$('menu').innerHTML=`<p><b>${t.many?`${fmt(c.length)} block${c.length>1?'s':''} selected`:v?esc(mats[v][0]):'Empty'}</b>${t.many?'':`<br>${spot(...s)}`}</p>`+o.map(([k,n])=>`<button data-k="${k}">${n}</button>`).join('')}
+function openMenu(c,px,py){if(!inMap(c))return;const k=c[0]+','+c[1];if(!MULTI){sel=c;last={};PIN=null;draw()}else if(!SEL.has(k)){ONE=c;const p=to3(...c);PIN={x:p[0],y:p[1],z:p[2],t:-1e9};render()}popMenu(px,py)}
 function popMenu(px,py){fillMenu();const m=$('menu');m.hidden=false;const w=m.offsetWidth,h=m.offsetHeight;m.style.left=Math.max(8,px+14+w<innerWidth-8?px+14:px-w-14)+'px';m.style.top=Math.max(8,Math.min(innerHeight-h-8,py-20))+'px';m.focus({preventScroll:true})}
 $('menu').onclick=e=>{const k=e.target.closest('button')?.dataset.k;if(!k)return;const t=target();closeMenu();ACTS[k](t)};
 $('mm').onclick=()=>{if(!$('menu').hidden)return closeMenu();const r=$('mm').getBoundingClientRect();ONE=null;popMenu(r.left,r.top);const m=$('menu');m.style.left=Math.max(8,r.right-m.offsetWidth)+'px';m.style.top=Math.max(8,r.top-m.offsetHeight-8)+'px'};
 const dirText=()=>{$('dir').textContent=SORT=='h'?(DIR>0?'Visible first':'Hidden first'):SORT=='c'?(DIR>0?'Unchecked first':'Checked first'):DIR>0?'Ascending ↑':'Descending ↓'};
 $('sort').onchange=e=>{SORT=e.target.value;DIR=SORT=='n'?-1:1;dirText();draw()};$('dir').onclick=()=>{DIR=-DIR;dirText();draw()};
-$('sa').innerHTML=AREAS.map((a,i)=>`<option value="${i}">${esc(a[0])}</option>`).join('');$('sf').innerHTML='<option value="" hidden>Single layer</option>'+JUMPS.map((j,i)=>`<option value="${i}">${esc(j[1])}</option>`).join('');
+$('sa').innerHTML=AREAS.map((a,i)=>`<option value="${i}">${esc(a[0])}</option>`).join('');viewUI();
 $('sa').onchange=e=>$('areas').children[e.target.value].click();$('sf').onchange=e=>$('jumps').children[e.target.value].click();
 const full=q=>{FULL=q;$('stage').classList.toggle('full',q);if(q)draw();lock(q);$('full').setAttribute('aria-label',q?'Exit full screen':'Full screen');$('full').textContent=q?'✕':'⛶';render()};$('full').onclick=()=>full(!FULL);
 
@@ -286,9 +321,13 @@ function wins(){W_.items.forEach((p,i)=>{const r=p[1],[g,s]=fit($('w'+i),r[0].le
 if(W_?.items?.length){$('windows').hidden=false;$('wt').textContent=W_.title||'Patterns';$('wi').textContent=W_.intro||'';$('wo').textContent=W_.outro||'';$('wl').innerHTML=W_.items.map((p,i)=>`<figure><canvas id="w${i}"></canvas><figcaption>${esc(p[0])}</figcaption></figure>`).join('');
 $('wk').innerHTML=[...new Map(Object.values(W_.key).map(k=>[k[0],k])).values()].map(k=>li([k[0],okC(k[1])])).join('');wins()}
 const STEPS=D.steps?.length?D.steps:(D.parts||[]).map(p=>[p[0],'']);
+// Where each step's “Show me” button goes: [area, side or '', layer or row]. A blueprint can bring its own as the third part of a step.
+const SHOW={chateau:{Floors:['Keep','',0],'Keep walls and windows':['Keep','front',33],'Main towers':['Northeast tower','',1],Wings:['East wing and tower','front',32],'End towers':['East wing and tower','',1],'Double staircase':['Staircase','',1],Roofs:['Keep','',35],'Chimneys and lanterns':['Keep','',35],Lighting:['Keep','',9],Furniture:['Keep','',1],'Moat, bridge and path':['Whole site','',0]}}[D.id.replace(/-\d+$/,'')]||{};
+const words=t=>t.toLowerCase().match(/[a-z]{4,}/g)?.map(w=>w.replace(/s$/,''))||[],aim=([n,t,g])=>{g=Array.isArray(g)?g:SHOW[n];if(g)return g;const w=words(n),a=AREAS.find(a=>words(a[0]).some(q=>w.includes(q)));return[a?a[0]:null,/\bwalls?\b|window|facade/i.test(n)?'front':'',+(/\{yn?:(-?\d+)\}/.exec(t||'')?.[1]??Math.max(1,ymin))]};
+const showStep=i=>{const[a,v,n]=aim(STEPS[i]),k=AREAS.findIndex(q=>q[0]==a);A=k<0?AREAS[D.startArea]?D.startArea:0:k;const w=SIDES.includes(v)?v:'';if(!w&&Number.isInteger(n)){const b=areaBox(),any=y=>{for(let z=b[1];z<=b[3];z++)for(let x=b[0];x<=b[2];x++)if(at(x,y,z))return true};Y=clampY(n);for(let y=Y;y<=ymax;y++)if(any(y)){Y=y;break}}setView(w,null,w&&Number.isInteger(n)?n:undefined);$('stage').scrollIntoView()};
 if(STEPS.length){$('order').hidden=false;if(D.cutaway&&okSrc(D.cutaway.image)){$('ct').textContent=D.cutaway.text||'';$('sec').append(pic(D.cutaway.image,D.cutaway.alt))}
-$('ol').innerHTML=STEPS.map(([n,t],i)=>{const p=(D.parts||[]).find(q=>q[0]==n)?.[1]||[],big=p.slice(0,p.length>14?8:14);return`<li class="s"><input type="checkbox" id="s${i}"><div><label for="s${i}">${esc(n)}</label> ${p.length?`<span class="sz">${fmt(p.reduce((a,q)=>a+q[1],0))} blocks</span>`:''}<p class="stx">${esc(fill(t))}</p><ul class="key">${big.map(([v,c])=>li(mats[v],c)).join('')}</ul></div></li>`}).join('');
-$('ol').onchange=e=>prog.step(STEPS[+e.target.id.slice(1)][0],e.target.checked)}
+$('ol').innerHTML=STEPS.map(([n,t],i)=>{const p=(D.parts||[]).find(q=>q[0]==n)?.[1]||[],big=p.slice(0,p.length>14?8:14);return`<li class="s"><input type="checkbox" id="s${i}"><div><label for="s${i}">${esc(n)}</label> ${p.length?`<span class="sz">${fmt(p.reduce((a,q)=>a+q[1],0))} blocks</span>`:''} <button class="show" data-i="${i}" aria-label="Show ${esc(n)} on the map">Show me</button><p class="stx">${esc(fill(t))}</p><ul class="key">${big.map(([v,c])=>li(mats[v],c)).join('')}</ul></div></li>`}).join('');
+$('ol').onclick=e=>{const i=e.target.dataset?.i;if(e.target.className=='show')showStep(+i)};$('ol').onchange=e=>prog.step(STEPS[+e.target.id.slice(1)][0],e.target.checked)}
 function steps(s){STEPS.forEach(([n],i)=>{const q=$('s'+i);if(q){q.checked=s.has(n)}})}
 $('bl').innerHTML=M.counts.map((n,v)=>[v,n]).filter(Boolean).sort((a,b)=>b[1]-a[1]).map(([v,n])=>li(mats[v],bed(v,n))).join('');
 $('nav').innerHTML=[['layers','Layers'],['rooms','Rooms'],['windows','Patterns'],['order','Build order'],['blocks','Block list']].filter(q=>!$(q[0]).hidden).map(q=>`<a href="#${q[0]}">${q[1]}</a>`).join('')+(D.listing?`<a href="listing.html?b=${encodeURIComponent(ID)}">Sale listing</a>`:'');
@@ -296,7 +335,7 @@ $('nav').innerHTML=[['layers','Layers'],['rooms','Rooms'],['windows','Patterns']
 /* ---- location in the world ---- */
 const EX=()=>{let e=[1e9,-1e9,1e9,-1e9];for(let y=ymin;y<=ymax;y++){const a=lay(y);for(let i=0;i<a.length;i++)if(a[i]){const x=x0+i%nx,z=z0+(i/nx|0);if(x<e[0])e[0]=x;if(x>e[1])e[1]=x;if(z<e[2])e[2]=z;if(z>e[3])e[3]=z}}return e},BX=EX();
 const covers=()=>`${spanXZ(BX[0],BX[1],BX[2],BX[3])}, Y ${gy(ymin)} to ${gy(ymax)}`,canMove=me.owner||D.by==me.pid;
-function world(){$('introt').innerHTML=(D.intro||[]).map(t=>`<p>${esc(fill(t))}</p>`).join('');compass();$('here').innerHTML=`<b>${esc(SPOT?SPOT.name:'Original spot')}</b>: covers ${covers()}. The front faces ${FRONT}.`;
+function world(){$('introt').innerHTML=(D.intro||[]).map(t=>`<p>${esc(fill(t))}</p>`).join('');compass();viewUI();$('here').innerHTML=`<b>${esc(SPOT?SPOT.name:'Original spot')}</b>: covers ${covers()}. The front faces ${FRONT}.`;
 $('spots').innerHTML=`<option value="">Original spot</option>`+Object.entries(SPOTS.list||{}).map(([k,q])=>`<option value="${esc(k)}">${esc(q.name)}</option>`).join('');$('spots').value=SPOT?SPOTS.active:'';$('spots').disabled=!canMove;$('cal').hidden=!canMove;$('delspot').hidden=!canMove||!SPOT;
 $('ol').querySelectorAll('.stx').forEach((q,i)=>q.textContent=fill(STEPS[i][1]));if(ROOMS.length)rooms(1);draw()}
 watchSpots(ID,s=>{SPOTS=s;SPOT=s.list?.[s.active]||null;place(SPOT);queueMicrotask(world)});
@@ -307,7 +346,7 @@ const cf=$('calf');let ref=[0,Math.max(0,ymin),0];
 const corner=()=>{const c=Math.max(0,ymin),b=[[BX[0],BX[3]],[BX[1],BX[3]],[BX[0],BX[2]],[BX[1],BX[2]]][+cf.at.value];return cf.at.value=='sel'?ref:[b[0],c,b[1]]};
 const plan2=()=>{const n=['x','y','z'].map(k=>cf[k].value.trim()===''?NaN:Math.floor(+cf[k].value));if(n.some(q=>!Number.isFinite(q)||Math.abs(q)>3e7))return null;if(cf.feet.checked)n[1]--;const t=TURN[cf.front.value],[x,y,z]=corner(),d=t[0]=='X'?[t[1]*x,t[3]*z]:[t[3]*z,t[1]*x];return{name:cf.sname.value.trim(),x:n[0]-d[0],y:n[1]-y,z:n[2]-d[1],front:cf.front.value}};
 const preview=()=>{const p=plan2();if(!p)return $('calp').textContent='Fill in X, Y and Z to see where the build will land.';const keep=SPOT;place(p);$('calp').textContent=`The build will cover ${covers()}.`;place(keep)};
-$('cal').onclick=()=>{const m=MULTI?SEL.values().next().value:sel,has=m&&at(m[0],Y,m[1]);ref=has?[m[0],Y,m[1]]:null;cf.at.querySelector('[value=sel]').disabled=!has;cf.at.querySelector('[value=sel]').textContent=has?`The block I selected (${mats[at(...ref)][0]})`:'A block I select on the map first';cf.at.value=has?'sel':'0';cf.feet.checked=true;cf.front.value=FRONT;
+$('cal').onclick=()=>{const m=MULTI?SEL.values().next().value:sel,m3=m&&to3(...m),has=m3&&at(...m3);ref=has?m3:null;cf.at.querySelector('[value=sel]').disabled=!has;cf.at.querySelector('[value=sel]').textContent=has?`The block I selected (${mats[at(...ref)][0]})`:'A block I select on the map first';cf.at.value=has?'sel':'0';cf.feet.checked=true;cf.front.value=FRONT;
 cf.key.innerHTML='<option value="">A new spot</option>'+Object.entries(SPOTS.list||{}).map(([k,q])=>`<option value="${esc(k)}">Replace “${esc(q.name)}”</option>`).join('');cf.key.value=SPOT?SPOTS.active:'';cf.sname.value=SPOT?.name||'My world';now3();$('cald').showModal()};
 const now3=()=>{const p=w3(...corner());cf.x.value=p[0];cf.y.value=p[1]+(cf.feet.checked?1:0);cf.z.value=p[2];preview()};
 cf.at.onchange=now3;cf.key.onchange=()=>{cf.sname.value=SPOTS.list?.[cf.key.value]?.name||'New spot'};cf.oninput=preview;$('calx').onclick=()=>$('cald').close();
