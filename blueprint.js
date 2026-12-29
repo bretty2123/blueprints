@@ -82,7 +82,8 @@ const boxOf=q=>{const b=box(),c=(v,a,z)=>Math.max(a,Math.min(z,v)),x=[c(q[0],b[0
 
 // Every block of each kind on this layer, inside the chosen area.
 function here(){const b=box(),a=lay(Y),m={};for(let z=Math.max(b[1],z0);z<=Math.min(b[3],z0+nz-1);z++)for(let x=Math.max(b[0],x0);x<=Math.min(b[2],x0+nx-1);x++){const v=a[(z-z0)*nx+x-x0];if(v){const e=m[v]||(m[v]={n:0,d:0,c:[]});e.n++;e.c.push([x,Y,z]);if(isDone(x,Y,z))e.d++}}return m}
-function draw(){const L_=here();K?render():reset();
+function draw(){SEL.forEach(([x,z],k)=>{if(HIDE.has(at(x,Y,z)))SEL.delete(k)}); // hiding a block also drops it from the selection
+const L_=here();K?render():reset();
 info();
 $('sa').value=A;const fj=JUMPS.findIndex(j=>j[0]==Y);$('sf').value=fj<0?'':fj;$('fy').textContent='Y '+gy(Y);$('ln').textContent='Y '+gy(Y)+(nameY(Y)?', '+nameY(Y):'');$('lay').value=Y;$('dn').disabled=$('fdn').disabled=Y<=ymin;$('up').disabled=$('fup').disabled=Y>=ymax;
 const all=Object.entries(L_).map(([k,e])=>({v:+k,...e,on:!HIDE.has(+k),ok:e.d==e.n})),tn=all.reduce((q,e)=>q+e.n,0),td=all.reduce((q,e)=>q+e.d,0);
