@@ -41,29 +41,43 @@ const isDone=(x,y,z)=>!!prog.done.get(y)?.has(x+','+z);
 const eye=on=>`<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>${on?'':'<path d="M4 20 20 4"/>'}</svg>`;
 const nameY=y=>y<0?'below ground':JUMPS.find(j=>j[0]==y)?.[1].toLowerCase()||'';
 const run=(x,z,v)=>{let n=1;while(at(x,Y+n,z)==v)n++;return n};
+// VX, VY and K work as if the map were straight. ROT turns that picture around the middle of the screen, and um() maps a screen point back onto it.
+const TAU=Math.PI*2,norm=a=>{a=((a%TAU)+TAU)%TAU;return a>Math.PI?a-TAU:a};let ROT=norm(+saved.r||0);
+const turn=(x,y,a)=>[x*Math.cos(a)-y*Math.sin(a),x*Math.sin(a)+y*Math.cos(a)],um=([x,y])=>{if(!ROT)return[x,y];const c=cv.clientWidth/2,e=cv.clientHeight/2,q=turn(x-c,y-e,-ROT);return[q[0]+c,q[1]+e]};
+const keep=()=>ls.set(K_,{y:Y,a:A,bw:BW,r:ROT});
+// Turning keeps the spot under the fingers in place.
+function setRot(a,p=[cv.clientWidth/2,cv.clientHeight/2]){let u=um(p);const x=VX+u[0]/K,y=VY+u[1]/K;ROT=norm(a);if(Math.abs(ROT)<1e-4)ROT=0;u=um(p);VX=x-u[0]/K;VY=y-u[1]/K;compass();render()}
+let spin=0;function glide(to){cancelAnimationFrame(spin);const from=ROT,by=norm(to-from),t0=performance.now(),still=matchMedia('(prefers-reduced-motion: reduce)').matches,go=t=>{const q=still?1:Math.max(0,Math.min(1,(t-t0)/220));setRot(q<1?from+by*q*(2-q):to);if(q<1)spin=requestAnimationFrame(go);else keep()};go(t0)}
+// Settle onto the nearest quarter turn when the fingers stop close to it.
+const settle=()=>{const q=Math.round(ROT/(Math.PI/2))*Math.PI/2;Math.abs(norm(ROT-q))<.14?glide(q):keep()};
+const compass=()=>{$('needle').style.transform=`rotate(${{south:0,east:90,north:180,west:-90}[FRONT]+ROT*180/Math.PI}deg)`;$('comp').setAttribute('aria-label',ROT?'Straighten the map':'Compass. The map is straight')};
 let K=0,VX=0,VY=0,NUM=true,SORT='n',DIR=-1,FULL=false,raf=0;
 const cv=$('cv'),box=()=>AREAS[A][1],dim=()=>{const b=box();return[b[2]-b[0]+1,b[3]-b[1]+1]};
-const fitK=()=>{const[w,h]=dim();return Math.min(cv.clientWidth/w,cv.clientHeight/h)};
+const fitK=()=>{const[a,b]=dim(),c=Math.abs(Math.cos(ROT)),n=Math.abs(Math.sin(ROT)),w=a*c+b*n,h=a*n+b*c;return Math.min(cv.clientWidth/w,cv.clientHeight/h)};
 function reset(k){const[w,h]=dim();K=k||Math.max(fitK(),12);VX=(w-cv.clientWidth/K)/2;VY=(h-cv.clientHeight/K)/2;render()}
 function clamp(){const[w,h]=dim(),hw=cv.clientWidth/K/2,hh=cv.clientHeight/K/2;VX=Math.max(-hw,Math.min(w-hw,VX));VY=Math.max(-hh,Math.min(h-hh,VY))}
-function zoom(f,px=cv.clientWidth/2,py=cv.clientHeight/2){const k=Math.max(fitK()*.8,Math.min(60,K*f));VX+=px/K-px/k;VY+=py/K-py/k;K=k;render()}
+function zoom(f,px=cv.clientWidth/2,py=cv.clientHeight/2){[px,py]=um([px,py]);const k=Math.max(fitK()*.8,Math.min(60,K*f));VX+=px/K-px/k;VY+=py/K-py/k;K=k;render()}
 const render=()=>{raf=raf||requestAnimationFrame(paint)};
 const mod=(a,b)=>((a%b)+b)%b;
 function paint(){raf=0;const W=cv.clientWidth,CH=cv.clientHeight;if(!W)return;clamp();const d=Math.min(3,devicePixelRatio||1);if(cv.width!=Math.round(W*d)||cv.height!=Math.round(CH*d)){cv.width=Math.round(W*d);cv.height=Math.round(CH*d)}
-const g=cv.getContext('2d'),s=K,b=box(),[w,h]=dim(),a=lay(Y),u=lay(Y-1),dn=prog.done.get(Y);g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,W,CH);
-const i0=Math.max(0,Math.floor(VX)),i1=Math.min(w,Math.ceil(VX+W/s)),j0=Math.max(0,Math.floor(VY)),j1=Math.min(h,Math.ceil(VY+CH/s));
-for(let j=j0;j<j1;j++)for(let i=i0;i<i1;i++){const x=b[0]+i,z=b[1]+j;if(x<x0||z<z0||x>=x0+nx||z>=z0+nz)continue;const n=(z-z0)*nx+x-x0,v=a[n],q=u[n],X=(i-VX)*s,Z=(j-VY)*s,off=HIDE.has(v);
+const g=cv.getContext('2d'),s=K,b=box(),[w,h]=dim(),a=lay(Y),u=lay(Y-1),dn=prog.done.get(Y);g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,W,CH);const co=Math.cos(ROT),si=Math.sin(ROT),cx=W/2,cy=CH/2,view=[[0,0],[W,0],[0,CH],[W,CH]].map(um),ux=view.map(q=>q[0]),uy=view.map(q=>q[1]);
+if(ROT){g.translate(cx,cy);g.rotate(ROT);g.translate(-cx,-cy)}
+const i0=Math.max(0,Math.floor(VX+Math.min(...ux)/s)),i1=Math.min(w,Math.ceil(VX+Math.max(...ux)/s)),j0=Math.max(0,Math.floor(VY+Math.min(...uy)/s)),j1=Math.min(h,Math.ceil(VY+Math.max(...uy)/s)),pad=s*.75;
+for(let j=j0;j<j1;j++)for(let i=i0;i<i1;i++){const x=b[0]+i,z=b[1]+j;if(x<x0||z<z0||x>=x0+nx||z>=z0+nz)continue;const n=(z-z0)*nx+x-x0,v=a[n],q=u[n],X=(i-VX)*s,Z=(j-VY)*s,off=HIDE.has(v),qx=X+s/2-cx,qy=Z+s/2-cy,sx=cx+qx*co-qy*si,sy=cy+qx*si+qy*co;if(ROT&&(sx<-pad||sy<-pad||sx>W+pad||sy>CH+pad))continue;
 if(v){g.fillStyle=mats[v][1];if(off)g.globalAlpha=.12}else if(q&&!HIDE.has(q)){g.fillStyle=mats[q][1];g.globalAlpha=.22}else continue;g.fillRect(X,Z,s+.4,s+.4);g.globalAlpha=1;
 if(v&&!off&&s>=5&&BW>0){const c=parseInt(mats[v][1].slice(1),16),pale=.3*(c>>16)+.59*(c>>8&255)+.11*(c&255)>195,t=Math.min(s*.35,BW*(pale?Math.max(1.5,Math.min(3,s*.12)):.6));g.strokeStyle=pale?'#333':'#0005';g.lineWidth=t;g.strokeRect(X+t/2,Z+t/2,s-t,s-t)}
-if(NUM&&v&&!off&&s>=8){g.fillStyle=dark(mats[v][1])?'#fff':'#111';g.font=`600 ${Math.min(18,s*.75)}px sans-serif`;g.textAlign='center';g.fillText(run(x,z,v),X+s/2,Z+s*.78,s);g.textAlign='left'}if(v&&dn&&dn.has(x+','+z)){g.fillStyle='rgba(75,75,75,.78)';g.fillRect(X,Z,s,s)}}
+if(NUM&&v&&!off&&s>=8){g.fillStyle=dark(mats[v][1])?'#fff':'#111';g.font=`600 ${Math.min(18,s*.75)}px sans-serif`;g.textAlign='center';if(ROT){g.save();g.setTransform(d,0,0,d,sx*d,sy*d);g.fillText(run(x,z,v),0,s*.28,s);g.restore()}else g.fillText(run(x,z,v),X+s/2,Z+s*.78,s);g.textAlign='left'}if(v&&dn&&dn.has(x+','+z)){g.fillStyle='rgba(75,75,75,.78)';g.fillRect(X,Z,s,s)}}
 const line=(m,p,vert)=>{if(s<5&&!m)return;g.fillStyle=m?'#1d4fa888':'#0002';vert?g.fillRect(p,(j0-VY)*s,m?1:.5,(j1-j0)*s):g.fillRect((i0-VX)*s,p,(i1-i0)*s,m?1:.5)};
 for(let i=i0;i<=i1;i++)line(H.f(b[0]+i)%10==0,(i-VX)*s,1);for(let j=j0;j<=j1;j++)line(V.f(b[1]+j)%10==0,(j-VY)*s,0);
-g.font='600 11px sans-serif';const tag=(t,x,y)=>{g.fillStyle='#ffffffe0';g.fillRect(x,y,g.measureText(t).width+4,13);g.fillStyle='#1d4fa8';g.fillText(t,x+2,y+10)},st=s*10<44?20:10;
-for(let i=i0;i<i1;i++)if(H.f(b[0]+i)%st==0&&(i-VX)*s>30)tag(H.ax+' '+H.f(b[0]+i),(i-VX)*s+1,0);for(let j=j0;j<j1;j++)if(V.f(b[1]+j)%st==0&&(j-VY)*s>14)tag(V.ax+' '+V.f(b[1]+j),0,(j-VY)*s+1);
+// Edge labels stay upright. Each sits where its row or column meets the top or left edge of the screen.
+const labels=()=>{g.setTransform(d,0,0,d,0,0);g.font='600 11px sans-serif';const st=s*10<44?20:10,flat=Math.abs(co)>=Math.abs(si),tag=(t,x,y)=>{const w=g.measureText(t).width+4;g.fillStyle='#ffffffe0';g.fillRect(x,y,w,13);g.fillStyle='#1d4fa8';g.fillText(t,x+2,y+10)};
+const top=(t,x)=>{if(x>30&&x<W-20)tag(t,ROT?x-14:x+1,0)},left=(t,y)=>{if(y>14&&y<CH-10)tag(t,0,ROT?y-6:y+1)},m=ROT?.5:0;
+for(let i=i0;i<i1;i++)if(H.f(b[0]+i)%st==0){const p=(i+m-VX)*s-cx,t=H.ax+' '+H.f(b[0]+i);flat?top(t,cx+p*co-si*((-cy-p*si)/co)):left(t,cy+p*si+co*((cx+p*co)/si))}
+for(let j=j0;j<j1;j++)if(V.f(b[1]+j)%st==0){const p=(j+m-VY)*s-cy,t=V.ax+' '+V.f(b[1]+j);flat?left(t,cy+p*co+si*((p*si-cx)/co)):top(t,cx-p*si+co*((-cy-p*co)/si))}};
 const ring=(x,z,c,w)=>{g.strokeStyle=c;g.lineWidth=w;g.strokeRect((x-b[0]-VX)*s+w/2,(z-b[1]-VY)*s+w/2,s-w,s-w)};
 if(MULTI){g.fillStyle='#00b7ff66';SEL.forEach(([x,z])=>g.fillRect((x-b[0]-VX)*s,(z-b[1]-VY)*s,s,s));const t=Math.max(1,Math.min(2,s*.15));SEL.forEach(([x,z])=>ring(x,z,'#0077c8',t));const f=SEL.values().next().value;if(f){const w=Math.max(3,s*.18);ring(f[0],f[1],'#fff',w+2);ring(f[0],f[1],'#e0115f',w)}
 if(BOXD){const[a,c,d,e]=boxOf(BOXD);g.fillStyle='#00b7ff33';g.strokeStyle='#0077c8';g.lineWidth=2;g.setLineDash([6,4]);const q=[(a-b[0]-VX)*s,(c-b[1]-VY)*s,(d-a+1)*s,(e-c+1)*s];g.fillRect(...q);g.strokeRect(...q);g.setLineDash([])}}
-else if(sel)ring(sel[0],sel[1],'#e0115f',2.5)}
+else if(sel)ring(sel[0],sel[1],'#e0115f',2.5);labels()}
 const boxOf=q=>{const b=box(),c=(v,a,z)=>Math.max(a,Math.min(z,v)),x=[c(q[0],b[0],b[2]),c(q[2],b[0],b[2])],z=[c(q[1],b[1],b[3]),c(q[3],b[1],b[3])];return[Math.min(...x),Math.min(...z),Math.max(...x),Math.max(...z)]};
 
 // Every block of each kind on this layer, inside the chosen area.
@@ -79,7 +93,7 @@ const focus=document.activeElement?.closest?.('#lk')&&document.activeElement.dat
 $('lk').innerHTML=all.length?all.map((e,i)=>{const G=grp(e),m=mats[e.v];return(G&&(!i||grp(all[i-1])!=G)?`<li class="grp">${G} (${all.filter(q=>grp(q)==G).length})</li>`:'')+`<li><label class="ck"><small>${e.ok?'Done':e.d?'Partly':'To do'}</small><input type="checkbox" data-d="${e.v}" ${e.ok?'checked':''} aria-label="${esc(m[0])} done on this layer"></label><span class="sw" style="background:${m[1]}"></span><span class="nm">${esc(m[0])}</span><b>${e.d&&!e.ok?fmt(bed(e.v,e.d))+' / ':''}${fmt(bed(e.v,e.n))}</b><span class="ck"><small>${e.on?'Shown':'Hidden'}</small><button data-v="${e.v}" aria-pressed="${e.on}" aria-label="${e.on?'Hide':'Show'} ${esc(m[0])}">${eye(e.on)}</button></span></li>`}).join(''):'<li>Nothing in this area on this layer.</li>';
 $('lk').querySelectorAll('input').forEach(q=>{const e=L_[q.dataset.d];q.indeterminate=e.d>0&&e.d<e.n});
 if(focus){const q=focus.d?`[data-d="${focus.d}"]`:`[data-v="${focus.v}"]`;$('lk').querySelector(q)?.focus({preventScroll:true})}
-[...$('areas').children].forEach((q,i)=>q.setAttribute('aria-pressed',i==A));[...$('jumps').children].forEach(q=>q.setAttribute('aria-pressed',+q.dataset.y==Y));ls.set(K_,{y:Y,a:A,bw:BW})}
+[...$('areas').children].forEach((q,i)=>q.setAttribute('aria-pressed',i==A));[...$('jumps').children].forEach(q=>q.setAttribute('aria-pressed',+q.dataset.y==Y));keep()}
 
 /* ---- what's selected ---- */
 const colOf=(x,z)=>{const v=at(x,Y,z),n=v?(STACK?run(x,z,v):1):0;return Array.from({length:n},(_,i)=>[x,Y+i,z])},picked=()=>[...SEL.values()].flatMap(([x,z])=>colOf(x,z));
@@ -128,23 +142,27 @@ $('undo').onclick=()=>{const u=UNDO.pop();if(u)u.forEach(([c,on])=>prog.mark(c,!
 const column=()=>{const v=at(sel[0],Y,sel[1]),n=v?run(sel[0],sel[1],v):0;return Array.from({length:n},(_,i)=>[sel[0],Y+i,sel[1]])};
 const P=new Map();let moved=0,gs=1,last={};
 const pos=e=>{const r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
-const cell=([x,y])=>{const b=box();return[b[0]+Math.floor(VX+x/K),b[1]+Math.floor(VY+y/K)]};let boxing=false;
+const cell=p=>{const[x,y]=um(p),b=box();return[b[0]+Math.floor(VX+x/K),b[1]+Math.floor(VY+y/K)]};let boxing=false,twist=0,turning=false;
 cv.oncontextmenu=e=>{if(MULTI)e.preventDefault()};
-cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);if(!P.size){moved=0;boxing=MULTI&&e.button==0;BOXD=boxing?[...cell(pos(e)),...cell(pos(e))]:null}P.set(e.pointerId,pos(e));if(P.size>1){moved=99;boxing=false;BOXD=null}};
+cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);if(!P.size){moved=0;boxing=MULTI&&e.button==0;BOXD=boxing?[...cell(pos(e)),...cell(pos(e))]:null}P.set(e.pointerId,pos(e));if(P.size>1){moved=99;boxing=false;BOXD=null;twist=0;turning=false;cancelAnimationFrame(spin)}};
 cv.onpointermove=e=>{const p=P.get(e.pointerId);if(!p)return;const n=pos(e),q=[...P].find(r=>r[0]!=e.pointerId);moved+=Math.hypot(n[0]-p[0],n[1]-p[1]);P.set(e.pointerId,n);
-if(q){const t=q[1],d0=Math.hypot(p[0]-t[0],p[1]-t[1]),d1=Math.hypot(n[0]-t[0],n[1]-t[1]);VX-=(n[0]-p[0])/2/K;VY-=(n[1]-p[1])/2/K;if(d0)zoom(d1/d0,(n[0]+t[0])/2,(n[1]+t[1])/2)}else if(boxing){const c=cell(n);BOXD[2]=c[0];BOXD[3]=c[1];if(moved>=8)render()}else{VX-=(n[0]-p[0])/K;VY-=(n[1]-p[1])/K;render()}};
-cv.onpointerup=e=>{
+if(q){const t=q[1],d0=Math.hypot(p[0]-t[0],p[1]-t[1]),d1=Math.hypot(n[0]-t[0],n[1]-t[1]);const v=turn((n[0]-p[0])/2,(n[1]-p[1])/2,-ROT),mid=[(n[0]+t[0])/2,(n[1]+t[1])/2];VX-=v[0]/K;VY-=v[1]/K;if(d0)zoom(d1/d0,...mid);
+// A pinch always wobbles a little, so turning starts only after a clear twist.
+const by=norm(Math.atan2(n[1]-t[1],n[0]-t[0])-Math.atan2(p[1]-t[1],p[0]-t[0]));if(d0>20){twist+=by;if(turning)setRot(ROT+by,mid);else if(Math.abs(twist)>.17)turning=true}}else if(boxing){const c=cell(n);BOXD[2]=c[0];BOXD[3]=c[1];if(moved>=8)render()}else{const v=turn(n[0]-p[0],n[1]-p[1],-ROT);VX-=v[0]/K;VY-=v[1]/K;render()}};
+const lift=()=>{if(turning&&P.size==2){turning=false;settle()}};
+cv.onpointerup=e=>{lift();
 if(MULTI&&P.size==1&&boxing){const ok=(x,z)=>{const v=at(x,Y,z);return v&&!HIDE.has(v)},b=box();if(moved<8){const[x,z]=cell(pos(e)),k=x+','+z;if(SEL.has(k))SEL.delete(k);else if(x>=b[0]&&x<=b[2]&&z>=b[1]&&z<=b[3]&&ok(x,z))SEL.set(k,[x,z])}
 else{const[a,c,d,q]=boxOf(BOXD),r=BOXD[2]<BOXD[0],t=BOXD[3]<BOXD[1];for(let j=0;j<=q-c;j++)for(let i=0;i<=d-a;i++){const x=r?d-i:a+i,z=t?q-j:c+j;if(ok(x,z))SEL.set(x+','+z,[x,z])}}boxing=false;BOXD=null;info();render()}
 else if(P.size==1&&moved<8&&!MULTI){sel=cell(pos(e));const k=sel[0]+','+Y+','+sel[1],t=Date.now(),v=at(sel[0],Y,sel[1]);
 if(last.k==k&&t-last.t<450)last.n++;else last={k,n:1,all:!!v&&column().every(c=>isDone(...c))};last.t=t;
-if(v&&last.n==2)mark([[sel[0],Y,sel[1]]],!isDone(sel[0],Y,sel[1]));if(v&&last.n==3){mark(column(),!last.all);last={}}draw()}P.delete(e.pointerId)};cv.onpointercancel=e=>{P.delete(e.pointerId);boxing=false;BOXD=null;render()};
+if(v&&last.n==2)mark([[sel[0],Y,sel[1]]],!isDone(sel[0],Y,sel[1]));if(v&&last.n==3){mark(column(),!last.all);last={}}draw()}P.delete(e.pointerId)};cv.onpointercancel=e=>{lift();P.delete(e.pointerId);boxing=false;BOXD=null;render()};
 const lock=on=>{on=on||FULL;document.documentElement.style.overflow=document.body.style.overflow=on?'hidden':''};
 $('map').addEventListener('pointerenter',e=>{if(e.pointerType=='mouse')lock(true)});$('map').addEventListener('pointerleave',e=>{if(e.pointerType=='mouse')lock(false)});
 $('map').addEventListener('wheel',e=>{e.preventDefault();e.stopPropagation();zoom(Math.exp(-e.deltaY*(e.deltaMode?30:1)*(e.ctrlKey?.01:.002)),...pos(e))},{passive:false});
-cv.addEventListener('gesturestart',e=>{e.preventDefault();gs=1});cv.addEventListener('gesturechange',e=>{e.preventDefault();if(!P.size){zoom(e.scale/gs,...pos(e));gs=e.scale}});
+let gr=0,gt=false;cv.addEventListener('gesturestart',e=>{e.preventDefault();gs=1;gr=0;gt=false});cv.addEventListener('gestureend',e=>{e.preventDefault();if(gt&&!P.size)settle();gt=false});cv.addEventListener('gesturechange',e=>{e.preventDefault();if(!P.size){zoom(e.scale/gs,...pos(e));gs=e.scale;if(gt)setRot(ROT+(e.rotation-gr)*Math.PI/180,pos(e));else if(Math.abs(e.rotation)>10)gt=true;gr=e.rotation}});
+$('comp').onclick=()=>glide(0);$('rot').onclick=()=>glide(Math.round(ROT/(Math.PI/2))*Math.PI/2+Math.PI/2);
 $('zin').onclick=()=>zoom(1.4);$('zout').onclick=()=>zoom(1/1.4);$('zfit').onclick=()=>reset(fitK());
-$('bw').value=BW;$('bw').oninput=e=>{BW=+e.target.value;ls.set(K_,{y:Y,a:A,bw:BW});render()};
+$('bw').value=BW;$('bw').oninput=e=>{BW=+e.target.value;keep();render()};
 $('nums').onclick=()=>{NUM=!NUM;$('nums').setAttribute('aria-pressed',NUM);render()};
 const panel=q=>{$('fp2').hidden=!q;$('fbtn').setAttribute('aria-expanded',q)};$('fbtn').onclick=()=>panel($('fp2').hidden);$('cl').onclick=()=>panel(false);addEventListener('keydown',e=>{if(e.key=='Escape')$('fp2').hidden?FULL&&full(false):panel(false)});
 const dirText=()=>{$('dir').textContent=SORT=='h'?(DIR>0?'Visible first':'Hidden first'):SORT=='c'?(DIR>0?'Unchecked first':'Checked first'):DIR>0?'Ascending ↑':'Descending ↓'};
@@ -193,7 +211,7 @@ $('nav').innerHTML=[['layers','Layers'],['rooms','Rooms'],['windows','Patterns']
 /* ---- location in the world ---- */
 const EX=()=>{let e=[1e9,-1e9,1e9,-1e9];for(let y=ymin;y<=ymax;y++){const a=lay(y);for(let i=0;i<a.length;i++)if(a[i]){const x=x0+i%nx,z=z0+(i/nx|0);if(x<e[0])e[0]=x;if(x>e[1])e[1]=x;if(z<e[2])e[2]=z;if(z>e[3])e[3]=z}}return e},BX=EX();
 const covers=()=>`${spanXZ(BX[0],BX[1],BX[2],BX[3])}, Y ${gy(ymin)} to ${gy(ymax)}`,canMove=me.owner||D.by==me.pid;
-function world(){$('introt').innerHTML=(D.intro||[]).map(t=>`<p>${esc(fill(t))}</p>`).join('');$('here').innerHTML=`<b>${esc(SPOT?SPOT.name:'Original spot')}</b>: covers ${covers()}. The front faces ${FRONT}.`;
+function world(){$('introt').innerHTML=(D.intro||[]).map(t=>`<p>${esc(fill(t))}</p>`).join('');compass();$('here').innerHTML=`<b>${esc(SPOT?SPOT.name:'Original spot')}</b>: covers ${covers()}. The front faces ${FRONT}.`;
 $('spots').innerHTML=`<option value="">Original spot</option>`+Object.entries(SPOTS.list||{}).map(([k,q])=>`<option value="${esc(k)}">${esc(q.name)}</option>`).join('');$('spots').value=SPOT?SPOTS.active:'';$('spots').disabled=!canMove;$('cal').hidden=!canMove;$('delspot').hidden=!canMove||!SPOT;
 $('ol').querySelectorAll('.stx').forEach((q,i)=>q.textContent=fill(STEPS[i][1]));if(ROOMS.length)rooms(1);draw()}
 watchSpots(ID,s=>{SPOTS=s;SPOT=s.list?.[s.active]||null;place(SPOT);queueMicrotask(world)});
