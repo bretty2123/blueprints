@@ -35,7 +35,9 @@ const AREAS=D.areas?.length?D.areas:[['Whole site',[x0,z0,x0+nx-1,z0+nz-1]]];
 
 /* ---- layer map ---- */
 const K_='bp:view:'+ID,saved=ls.get(K_,{}),clampY=y=>Math.max(ymin,Math.min(ymax,y));
-let Y=clampY(saved.y??D.startLayer??Math.max(0,ymin)),A=AREAS[saved.a]?saved.a:AREAS[D.startArea]?D.startArea:0,sel=null,BW=saved.bw??1,MULTI=false,STACK=false,BOXD=null;const SEL=new Map();const HIDE=new Set();
+// Settings are remembered on this device for each person: display choices for every blueprint, and hidden blocks for each blueprint.
+const PK='bp:prefs:'+me.pid,HK='bp:hide:'+ID+':'+me.pid,pref={bw:saved.bw,num:saved.num,pad:saved.pad,feet:saved.feet,...ls.get(PK,{})};
+let Y=clampY(saved.y??D.startLayer??Math.max(0,ymin)),A=AREAS[saved.a]?saved.a:AREAS[D.startArea]?D.startArea:0,sel=null,BW=pref.bw??1,MULTI=!!pref.multi,STACK=!!pref.stack,BOXD=null;const SEL=new Map();const HIDE=new Set(ls.get(HK,[]).map(n=>mats.findIndex((m,i)=>i&&m[0]==n)).filter(v=>v>0));
 const prog=openProgress(ID,D.name,{cells:()=>queueMicrotask(sync),steps:s=>queueMicrotask(()=>steps(s)),status,auto:true});
 const isDone=(x,y,z)=>!!prog.done.get(y)?.has(x+','+z);
 const eye=on=>`<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>${on?'':'<path d="M4 20 20 4"/>'}</svg>`;
@@ -61,15 +63,15 @@ return out.sort((p,q)=>p-q).map(i=>c[i][0])})());
 // VX, VY and K work as if the map were straight. ROT turns that picture around the middle of the screen, and um() maps a screen point back onto it.
 const TAU=Math.PI*2,norm=a=>{a=((a%TAU)+TAU)%TAU;return a>Math.PI?a-TAU:a};let RTOP=norm(+saved.r||0),ROT=SIDE?0:RTOP;
 const turn=(x,y,a)=>[x*Math.cos(a)-y*Math.sin(a),x*Math.sin(a)+y*Math.cos(a)],um=([x,y])=>{if(!ROT)return[x,y];const c=cv.clientWidth/2,e=cv.clientHeight/2,q=turn(x-c,y-e,-ROT);return[q[0]+c,q[1]+e]};
-const keep=()=>ls.set(K_,{y:Y,a:A,bw:BW,r:SIDE?RTOP:ROT,sd:SIDE,s:S,num:NUM,pad:PAD,feet:FEET});
+const keep=()=>{ls.set(K_,{y:Y,a:A,r:SIDE?RTOP:ROT,sd:SIDE,s:S});ls.set(PK,{bw:BW,num:NUM,pad:PAD,feet:FEET,multi:MULTI,stack:STACK,sort:SORT,dir:DIR});ls.set(HK,[...HIDE].map(v=>mats[v][0]))};
 // Turning keeps the spot under the fingers in place.
 function setRot(a,p=[cv.clientWidth/2,cv.clientHeight/2]){let u=um(p);const x=VX+u[0]/K,y=VY+u[1]/K;ROT=norm(a);if(Math.abs(ROT)<1e-4)ROT=0;u=um(p);VX=x-u[0]/K;VY=y-u[1]/K;compass();render()}
 let spin=0;function glide(to){cancelAnimationFrame(spin);const from=ROT,by=norm(to-from),t0=performance.now(),still=matchMedia('(prefers-reduced-motion: reduce)').matches,go=t=>{const q=still?1:Math.max(0,Math.min(1,(t-t0)/220));setRot(q<1?from+by*q*(2-q):to);if(q<1)spin=requestAnimationFrame(go);else keep()};go(t0)}
 // Settle onto the nearest quarter turn when the fingers stop close to it.
 const settle=()=>{const q=Math.round(ROT/(Math.PI/2))*Math.PI/2;Math.abs(norm(ROT-q))<.14?glide(q):keep()};
 const compass=()=>{$('needle').style.transform=`rotate(${{south:0,east:90,north:180,west:-90}[FRONT]+ROT*180/Math.PI}deg)`;$('comp').setAttribute('aria-label',ROT?'Straighten the map':'Compass. The map is straight')};
-let NUM=saved.num??true,PAD=saved.pad??innerWidth>700,FEET=saved.feet??true,PIN=null;
-let K=0,VX=0,VY=0,SORT='n',DIR=-1,FULL=false,raf=0;
+let NUM=pref.num??true,PAD=pref.pad??innerWidth>700,FEET=pref.feet??true,PIN=null;
+let K=0,VX=0,VY=0,SORT=['n','a','h','c'].includes(pref.sort)?pref.sort:'n',DIR=pref.dir==1?1:-1,FULL=false,raf=0;
 const cv=$('cv'),box=()=>{const b=areaBox();return!SIDE?b:[...(SIDE=='front'?[b[0],b[2]]:SIDE=='back'?[-b[2],-b[0]]:SIDE=='left'?[b[1],b[3]]:[-b[3],-b[1]])].flatMap((q,i)=>i?[q,-ymin]:[q,-ymax])},dim=()=>{const b=box();return[b[2]-b[0]+1,b[3]-b[1]+1]};
 const fitK=()=>{const[a,b]=dim(),c=Math.abs(Math.cos(ROT)),n=Math.abs(Math.sin(ROT)),w=a*c+b*n,h=a*n+b*c;return Math.min(cv.clientWidth/w,cv.clientHeight/h)};
 // A wall is framed by its own blocks, without the empty sky. One that doesn't fit starts at the ground.
@@ -116,7 +118,7 @@ jumpsUI();const[e0,e1]=ends(),c0=cur(),mk=[...$('jumps').children].findIndex(q=>
 $('ln').textContent=SIDE?`${cap(SIDE)} side, ${slice(S)}`:'Y '+gy(Y)+(nameY(Y)?', '+nameY(Y):'');$('lay').min=SIDE?0:ymin;$('lay').max=SIDE?Math.abs(e1-e0):ymax;$('lay').value=SIDE?Math.abs(S-e0):Y;$('dn').disabled=$('fdn').disabled=c0==e0;$('up').disabled=$('fup').disabled=c0==e1;
 const all=Object.entries(L_).map(([k,e])=>({v:+k,...e,on:!HIDE.has(+k),ok:e.d==e.n})),tn=all.reduce((q,e)=>q+e.n,0),td=all.reduce((q,e)=>q+e.d,0);
 $('lp').textContent=tn?`${fmt(td)} of ${fmt(tn)} blocks done ${SIDE?'in this row':'on this layer'} in ${AREAS[A][0]}`:`Nothing to place here ${SIDE?'in this row':'on this layer'}.`;
-const nm=e=>mats[e.v][0];all.sort((p,q)=>DIR*(SORT=='n'?p.n-q.n:SORT=='h'?q.on-p.on:SORT=='c'?p.ok-q.ok:nm(p).localeCompare(nm(q)))||nm(p).localeCompare(nm(q)));$('all').disabled=!HIDE.size;
+const nm=e=>mats[e.v][0];all.sort((p,q)=>DIR*(SORT=='n'?p.n-q.n:SORT=='h'?q.on-p.on:SORT=='c'?p.ok-q.ok:nm(p).localeCompare(nm(q)))||nm(p).localeCompare(nm(q)));$('all').disabled=!HIDE.size;$('fn').textContent=HIDE.size?`Filter (${HIDE.size})`:'Filter';
 const grp=e=>SORT=='h'?(e.on?'Visible':'Hidden'):SORT=='c'?(e.ok?'Checked off':'Not checked off'):'';
 const focus=document.activeElement?.closest?.('#lk')&&document.activeElement.dataset;
 $('lk').innerHTML=all.length?all.map((e,i)=>{const G=grp(e),m=mats[e.v];return(G&&(!i||grp(all[i-1])!=G)?`<li class="grp">${G} (${all.filter(q=>grp(q)==G).length})</li>`:'')+`<li><label class="ck"><small>${e.ok?'Done':e.d?'Partly':'To do'}</small><input type="checkbox" data-d="${e.v}" ${e.ok?'checked':''} aria-label="${esc(m[0])} done on this layer"></label><span class="sw" style="background:${m[1]}"></span><span class="nm">${esc(m[0])}</span><b>${e.d&&!e.ok?fmt(bed(e.v,e.d))+' / ':''}${fmt(bed(e.v,e.n))}</b><span class="ck"><small>${e.on?'Shown':'Hidden'}</small><button data-v="${e.v}" aria-pressed="${e.on}" aria-label="${e.on?'Hide':'Show'} ${esc(m[0])}">${eye(e.on)}</button></span></li>`}).join(''):`<li>Nothing in this area ${SIDE?'in this row':'on this layer'}.</li>`;
@@ -179,8 +181,9 @@ function setView(v,p,n){if(!SIDE)RTOP=ROT;cancelAnimationFrame(spin);SIDE=v;ROT=
 function facing(x,y,z){let a=0,b=0;const n=[0,0,0,0];for(let h=-3;h<9;h++){if(y+h<1)continue;for(let d=-8;d<9;d++){a+=!!at(x+d,y+h,z);b+=!!at(x,y+h,z+d)}for(let d=1;d<nz;d++){n[0]+=!!at(x,y+h,z+d);n[1]+=!!at(x,y+h,z-d)}for(let d=1;d<nx;d++){n[2]+=!!at(x-d,y+h,z);n[3]+=!!at(x+d,y+h,z)}}return a>=b?n[0]<=n[1]?'front':'back':n[2]<=n[3]?'left':'right'}
 $('view').onchange=e=>{const v=e.target.value,f=SEL.values().next().value||sel,p=f&&to3(...f);setView(v,p&&at(...p)&&(!v||!SIDE&&facing(...p)==v)?p:null)};
 $('mark').onclick=()=>{const c=target().cells;mark(c,!c.every(p=>isDone(...p)))};
-$('mode').onclick=e=>{const m=e.target.dataset.m;if(!m)return;MULTI=m=='multi';const f=SEL.values().next().value;PIN=null;if(!MULTI){if(f)sel=f;unpick()}[...$('mode').children].forEach(q=>q.setAttribute('aria-pressed',q.dataset.m==m));cv.style.cursor=MULTI?'crosshair':'';info();render()};
-$('stackb').onclick=e=>{const m=e.target.dataset.s;if(!m)return;STACK=m=='1';[...$('stackb').children].forEach(q=>q.setAttribute('aria-pressed',q.dataset.s==m));info()};
+$('mode').onclick=e=>{const m=e.target.dataset.m;if(!m)return;MULTI=m=='multi';const f=SEL.values().next().value;PIN=null;if(!MULTI){if(f)sel=f;unpick()}modeUI();info();render();keep()};
+$('stackb').onclick=e=>{const m=e.target.dataset.s;if(!m)return;STACK=m=='1';modeUI();info();keep()};
+const modeUI=()=>{[...$('mode').children].forEach(q=>q.setAttribute('aria-pressed',(q.dataset.m=='multi')==MULTI));[...$('stackb').children].forEach(q=>q.setAttribute('aria-pressed',(q.dataset.s=='1')==STACK));cv.style.cursor=MULTI?'crosshair':''};modeUI();
 $('mx').onclick=()=>{unpick();info();render()};
 $('undo').onclick=()=>{const u=UNDO.pop();if(u)u.forEach(([c,on])=>prog.mark(c,!on,q=>'Undo. '+describe(q)));sync()};
 const column=()=>up3(to3(...sel),true);
@@ -281,7 +284,7 @@ function popMenu(px,py){fillMenu();const m=$('menu');m.hidden=false;const w=m.of
 $('menu').onclick=e=>{const k=e.target.closest('button')?.dataset.k;if(!k)return;const t=target();closeMenu();ACTS[k](t)};
 $('mm').onclick=()=>{if(!$('menu').hidden)return closeMenu();const r=$('mm').getBoundingClientRect();ONE=null;popMenu(r.left,r.top);const m=$('menu');m.style.left=Math.max(8,r.right-m.offsetWidth)+'px';m.style.top=Math.max(8,r.top-m.offsetHeight-8)+'px'};
 const dirText=()=>{$('dir').textContent=SORT=='h'?(DIR>0?'Visible first':'Hidden first'):SORT=='c'?(DIR>0?'Unchecked first':'Checked first'):DIR>0?'Ascending ↑':'Descending ↓'};
-$('sort').onchange=e=>{SORT=e.target.value;DIR=SORT=='n'?-1:1;dirText();draw()};$('dir').onclick=()=>{DIR=-DIR;dirText();draw()};
+$('sort').value=SORT;dirText();$('sort').onchange=e=>{SORT=e.target.value;DIR=SORT=='n'?-1:1;dirText();draw()};$('dir').onclick=()=>{DIR=-DIR;dirText();draw()};
 $('sa').innerHTML=AREAS.map((a,i)=>`<option value="${i}">${esc(a[0])}</option>`).join('');viewUI();
 $('sa').onchange=e=>$('areas').children[e.target.value].click();$('sf').onchange=e=>$('jumps').children[e.target.value].click();
 const full=q=>{FULL=q;$('stage').classList.toggle('full',q);if(q)draw();lock(q);$('full').setAttribute('aria-label',q?'Exit full screen':'Full screen');$('full').textContent=q?'✕':'⛶';render()};$('full').onclick=()=>full(!FULL);
