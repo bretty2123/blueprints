@@ -3,6 +3,8 @@ import {firebaseConfig} from './config.js';
 export const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 export const ls={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}};
 export const when=t=>new Date(t).toLocaleString('en-US',{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'});
+// Home Screen app on iPhone and iPad: the system blurs the top of the page unless a solid, full-width fixed strip sits at the top edge.
+if(navigator.standalone||matchMedia('(display-mode: standalone)').matches){document.documentElement.classList.add('app');const b=document.createElement('div');b.id='topband';b.setAttribute('aria-hidden','true');document.body.append(b)}
 export const me={uid:'',pid:'',username:'',owner:false};
 const DOMAIN='@blueprints.example.com'; // Firebase wants something shaped like an email. Nothing is ever sent to it.
 const CONFIG=!firebaseConfig.apiKey?'This site isn’t connected to Firebase yet. Follow SETUP.md, step 5.':!firebaseConfig.databaseURL?'config.js has no databaseURL line. Create the Realtime Database first, then copy the config again (SETUP.md, step 5).':'';
