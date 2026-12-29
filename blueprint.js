@@ -120,10 +120,14 @@ const unpick=()=>{SEL.clear();MORE=false;BOXD=null};
 /* ---- progress ---- */
 let queued=0,sum='',timer;
 function sync(){if(queued)return;queued=requestAnimationFrame(()=>{queued=0;draw();total()})}
-function total(){if(!prog.ready())return;let d=0;prog.done.forEach((s,y)=>s.forEach((_,k)=>{const i=k.indexOf(',');if(at(+k.slice(0,i),y,+k.slice(i+1)))d++}));
+function total(){if(!prog.ready())return;let d=0,last=0;prog.done.forEach((s,y)=>s.forEach((v,k)=>{if(typeof v=='string'){const t=parseInt(v.split('.')[1],36);if(t>last)last=t}const i=k.indexOf(',');if(at(+k.slice(0,i),y,+k.slice(i+1)))d++}));
+status.last=last*1000;stamp();
 const p=!M.total?0:d>=M.total?100:Math.min(99.9,Math.floor(d/M.total*1000)/10);$('pb').firstElementChild.style.width=p+'%';$('pb').setAttribute('aria-valuenow',p);$('pt').textContent=`${d&&!p?'Under 0.1':p}% built: ${fmt(d)} of ${fmt(M.total)} blocks`;
 if(sum!==d&&(sum!==''||d)){clearTimeout(timer);timer=setTimeout(()=>{sum=d;prog.summary(d,M.total)},1500)}}
-function status(s,x){$('saved').textContent={saved:'Up to date. Everyone sees the same progress.',saving:'Saving…',offline:'Offline.'+(x?` ${fmt(x)} change${x>1?'s':''} will save when you’re back online.`:''),error:x}[s]}
+// A small note in the corner of the map. It only stands out when something needs attention.
+function status(s,x){if(s=='saved'&&status.s=='saving')status.t=Date.now();status.s=s;status.x=x;stamp()}
+function stamp(){const s=status.s,x=status.x,t=Math.max(status.t||0,status.last||0),e=$('saved');e.className=s=='error'||s=='offline'?'warn':'';
+e.textContent=s=='error'?x:s=='offline'?'Offline.'+(x?` ${fmt(x)} change${x>1?'s':''} will save when you’re back online.`:''):s=='saving'?'Saving…':t?'Saved '+new Date(t).toLocaleString('en-US',new Date(t).toDateString()==new Date().toDateString()?{hour:'numeric',minute:'2-digit'}:{month:'short',day:'numeric'}):''}
 onUsers(()=>info());
 
 /* ---- controls ---- */
@@ -167,7 +171,12 @@ $('comp').onclick=()=>glide(0);$('rot').onclick=()=>glide(Math.round(ROT/(Math.P
 $('zin').onclick=()=>zoom(1.4);$('zout').onclick=()=>zoom(1/1.4);$('zfit').onclick=()=>reset(fitK());
 $('bw').value=BW;$('bw').oninput=e=>{BW=+e.target.value;keep();render()};
 $('nums').onclick=()=>{NUM=!NUM;$('nums').setAttribute('aria-pressed',NUM);render()};
-const panel=q=>{$('fp2').hidden=!q;$('fbtn').setAttribute('aria-expanded',q)};$('fbtn').onclick=()=>panel($('fp2').hidden);$('cl').onclick=()=>panel(false);addEventListener('keydown',e=>{if(e.key=='Escape')$('fp2').hidden?FULL&&full(false):panel(false)});
+const panel=q=>{$('fp2').hidden=!q;$('fbtn').setAttribute('aria-expanded',q)},borders=q=>{const p=$('bpop');p.hidden=!q;$('bbtn').setAttribute('aria-expanded',q);if(q){const b=$('bbtn').getBoundingClientRect(),w=p.offsetWidth;p.style.left=Math.max(8,Math.min(innerWidth-w-8,b.left+b.width/2-w/2))+'px';p.style.top=b.bottom+8+'px'}};
+$('fbtn').onclick=()=>panel($('fp2').hidden);$('cl').onclick=()=>panel(false);$('bbtn').onclick=()=>borders($('bpop').hidden);
+// Touching anywhere outside an open pop-up closes it. On the map that first touch only closes, so it can't select or complete a block by accident.
+addEventListener('pointerdown',e=>{let shut=false;for(const[p,b,f]of[['fp2','fbtn',panel],['bpop','bbtn',borders]])if(!$(p).hidden&&!$(p).contains(e.target)&&!$(b).contains(e.target)){f(false);shut=true}if(shut&&e.target==cv)e.stopPropagation()},true);
+addEventListener('scroll',()=>borders(false),{passive:true});
+addEventListener('keydown',e=>{if(e.key!='Escape')return;if(!$('bpop').hidden)borders(false);else if(!$('fp2').hidden)panel(false);else if(FULL)full(false)});
 const dirText=()=>{$('dir').textContent=SORT=='h'?(DIR>0?'Visible first':'Hidden first'):SORT=='c'?(DIR>0?'Unchecked first':'Checked first'):DIR>0?'Ascending ↑':'Descending ↓'};
 $('sort').onchange=e=>{SORT=e.target.value;DIR=SORT=='n'?-1:1;dirText();draw()};$('dir').onclick=()=>{DIR=-DIR;dirText();draw()};
 $('sa').innerHTML=AREAS.map((a,i)=>`<option value="${i}">${esc(a[0])}</option>`).join('');$('sf').innerHTML='<option value="" hidden>Single layer</option>'+JUMPS.map((j,i)=>`<option value="${i}">${esc(j[1])}</option>`).join('');
