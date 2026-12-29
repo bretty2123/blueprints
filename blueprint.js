@@ -44,14 +44,15 @@ const run=(x,z,v)=>{let n=1;while(at(x,Y+n,z)==v)n++;return n};
 // VX, VY and K work as if the map were straight. ROT turns that picture around the middle of the screen, and um() maps a screen point back onto it.
 const TAU=Math.PI*2,norm=a=>{a=((a%TAU)+TAU)%TAU;return a>Math.PI?a-TAU:a};let ROT=norm(+saved.r||0);
 const turn=(x,y,a)=>[x*Math.cos(a)-y*Math.sin(a),x*Math.sin(a)+y*Math.cos(a)],um=([x,y])=>{if(!ROT)return[x,y];const c=cv.clientWidth/2,e=cv.clientHeight/2,q=turn(x-c,y-e,-ROT);return[q[0]+c,q[1]+e]};
-const keep=()=>ls.set(K_,{y:Y,a:A,bw:BW,r:ROT});
+const keep=()=>ls.set(K_,{y:Y,a:A,bw:BW,r:ROT,num:NUM,pad:PAD,feet:FEET});
 // Turning keeps the spot under the fingers in place.
 function setRot(a,p=[cv.clientWidth/2,cv.clientHeight/2]){let u=um(p);const x=VX+u[0]/K,y=VY+u[1]/K;ROT=norm(a);if(Math.abs(ROT)<1e-4)ROT=0;u=um(p);VX=x-u[0]/K;VY=y-u[1]/K;compass();render()}
 let spin=0;function glide(to){cancelAnimationFrame(spin);const from=ROT,by=norm(to-from),t0=performance.now(),still=matchMedia('(prefers-reduced-motion: reduce)').matches,go=t=>{const q=still?1:Math.max(0,Math.min(1,(t-t0)/220));setRot(q<1?from+by*q*(2-q):to);if(q<1)spin=requestAnimationFrame(go);else keep()};go(t0)}
 // Settle onto the nearest quarter turn when the fingers stop close to it.
 const settle=()=>{const q=Math.round(ROT/(Math.PI/2))*Math.PI/2;Math.abs(norm(ROT-q))<.14?glide(q):keep()};
 const compass=()=>{$('needle').style.transform=`rotate(${{south:0,east:90,north:180,west:-90}[FRONT]+ROT*180/Math.PI}deg)`;$('comp').setAttribute('aria-label',ROT?'Straighten the map':'Compass. The map is straight')};
-let K=0,VX=0,VY=0,NUM=true,SORT='n',DIR=-1,FULL=false,raf=0;
+let NUM=saved.num??true,PAD=saved.pad??innerWidth>700,FEET=saved.feet??true,PIN=null;
+let K=0,VX=0,VY=0,SORT='n',DIR=-1,FULL=false,raf=0;
 const cv=$('cv'),box=()=>AREAS[A][1],dim=()=>{const b=box();return[b[2]-b[0]+1,b[3]-b[1]+1]};
 const fitK=()=>{const[a,b]=dim(),c=Math.abs(Math.cos(ROT)),n=Math.abs(Math.sin(ROT)),w=a*c+b*n,h=a*n+b*c;return Math.min(cv.clientWidth/w,cv.clientHeight/h)};
 function reset(k){const[w,h]=dim();K=k||Math.max(fitK(),12);VX=(w-cv.clientWidth/K)/2;VY=(h-cv.clientHeight/K)/2;render()}
@@ -77,7 +78,12 @@ for(let j=j0;j<j1;j++)if(V.f(b[1]+j)%st==0){const p=(j+m-VY)*s-cy,t=V.ax+' '+V.f
 const ring=(x,z,c,w)=>{g.strokeStyle=c;g.lineWidth=w;g.strokeRect((x-b[0]-VX)*s+w/2,(z-b[1]-VY)*s+w/2,s-w,s-w)};
 if(MULTI){g.fillStyle='#00b7ff66';SEL.forEach(([x,z])=>g.fillRect((x-b[0]-VX)*s,(z-b[1]-VY)*s,s,s));const t=Math.max(1,Math.min(2,s*.15));SEL.forEach(([x,z])=>ring(x,z,'#0077c8',t));const f=SEL.values().next().value;if(f){const w=Math.max(3,s*.18);ring(f[0],f[1],'#fff',w+2);ring(f[0],f[1],'#e0115f',w)}
 if(BOXD){const[a,c,d,e]=boxOf(BOXD);g.fillStyle='#00b7ff33';g.strokeStyle='#0077c8';g.lineWidth=2;g.setLineDash([6,4]);const q=[(a-b[0]-VX)*s,(c-b[1]-VY)*s,(d-a+1)*s,(e-c+1)*s];g.fillRect(...q);g.strokeRect(...q);g.setLineDash([])}}
-else if(sel)ring(sel[0],sel[1],'#e0115f',2.5);labels()}
+else if(sel)ring(sel[0],sel[1],'#e0115f',2.5);
+// A block that was just looked up pulses for a moment, then keeps a plain ring until the next tap.
+if(PIN&&PIN.y==Y){const t=(performance.now()-PIN.t)/2400;ring(PIN.x,PIN.z,'#fff',Math.max(3,s*.18)+2);ring(PIN.x,PIN.z,'#e0115f',Math.max(3,s*.18));
+if(t<1&&!calm()){const q=t*3%1,r=s*(.5+q*1.6);g.globalAlpha=1-q;g.strokeStyle='#e0115f';g.lineWidth=5;g.strokeRect((PIN.x-b[0]-VX+.5)*s-r,(PIN.z-b[1]-VY+.5)*s-r,r*2,r*2);g.globalAlpha=1;render()}}
+labels()}
+const calm=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 const boxOf=q=>{const b=box(),c=(v,a,z)=>Math.max(a,Math.min(z,v)),x=[c(q[0],b[0],b[2]),c(q[2],b[0],b[2])],z=[c(q[1],b[1],b[3]),c(q[3],b[1],b[3])];return[Math.min(...x),Math.min(...z),Math.max(...x),Math.max(...z)]};
 
 // Every block of each kind on this layer, inside the chosen area.
@@ -104,11 +110,12 @@ const spanY=e=>'Y '+gy(e[2])+(e[3]>e[2]?' to '+gy(e[3]):'');
 // One line for the activity log, in world coordinates.
 const describe=c=>{if(c.length==1)return`${mats[at(...c[0])][0]} at ${spot(...c[0])}`;const k=kinds(c),e=ext(c);return`${k.slice(0,3).map(([n,q])=>`${n} ${fmt(q)}`).join(', ')}${k.length>3?`, ${k.length-3} more types`:''}. ${spanXZ(e[0],e[1],e[4],e[5])}, ${spanY(e)}`};
 let MORE=false;const UNDO=[];
-function info(){const I=$('info');$('multi').hidden=!MULTI;$('stackb').hidden=!MULTI;$('undo').disabled=!UNDO.length;
-if(!MULTI){const v=sel?at(sel[0],Y,sel[1]):0,d=v&&prog.done.get(Y)?.get(sel[0]+','+sel[1]),w=d&&whoWhen(d);$('mark').hidden=!v;$('mark').textContent=d?'Reset':'Complete';
+function info(){const I=$('info'),B=$('mark');$('stackg').hidden=!MULTI;$('undo').disabled=!UNDO.length;$('mx').hidden=!MULTI||!SEL.size;$('mx').textContent=`Deselect ${fmt(SEL.size)}`;$('mm').hidden=MULTI?!SEL.size:!sel;
+if(!MULTI){const v=sel?at(sel[0],Y,sel[1]):0,d=v&&prog.done.get(Y)?.get(sel[0]+','+sel[1]),w=d&&whoWhen(d);B.hidden=!v;B.textContent=d?'Reset':'Complete';
 I.innerHTML=!sel?'<span class="sz">Tap a block to see its details.</span>':`<b>${spot(sel[0],Y,sel[1])}</b> · ${v?esc(mats[v][0]):'Empty'}${v?`<br>Stack height ${run(sel[0],sel[1],v)} · ${d?'Completed'+(w?` by <b>${esc(w.name)}</b>, ${when(w.at)}`:''):'Not completed'}`:''}`;return}
-$('mark').hidden=true;const c=picked(),dn=c.filter(p=>isDone(...p)).length;$('mc').disabled=!c.length||dn==c.length;$('mr').disabled=!dn;$('mf').disabled=$('mx').disabled=!c.length;
-if(!c.length){I.innerHTML='<span class="sz">Tap blocks or drag a box to select. Use two fingers, or right-drag with a mouse, to move the map.</span>';return}
+const c=picked(),dn=c.filter(p=>isDone(...p)).length;B.hidden=!c.length;B.textContent=c.length&&dn==c.length?'Reset':'Complete';
+if(!c.length&&PIN&&PIN.y==Y){const v=at(PIN.x,Y,PIN.z);I.innerHTML=`<b>${spot(PIN.x,Y,PIN.z)}</b> · ${v?esc(mats[v][0]):'Empty'}<br><span class="sz">Tap it to select it.</span>`;return}
+if(!c.length){I.innerHTML='<span class="sz">Tap blocks or drag a box to select. To move the map, drag with two fingers, or hold Control, Command or the space bar while you drag.</span>';return}
 const e=ext(c),k=kinds(c),f=SEL.values().next().value,m=MORE?k:k.slice(0,3);
 I.innerHTML=`<b>${fmt(c.length)} block${c.length>1?'s':''}</b> · ${e[1]-e[0]+1} × ${e[5]-e[4]+1}${STACK?` × ${e[3]-e[2]+1} high`:''} · ${fmt(dn)} done<br>${m.map(([n,q])=>`${esc(n)} <b>${fmt(q)}</b>`).join(' · ')}${k.length>3?` <button id="more" class="link">${MORE?'less':`+${k.length-3} more`}</button>`:''}<br><span class="first" aria-hidden="true"></span>First: ${spot(f[0],Y,f[1])}${c.length>1?` · Covers ${spanXZ(e[0],e[1],e[4],e[5])}${STACK?', '+spanY(e):''}`:''}`;
 const b=$('more');if(b)b.onclick=()=>{MORE=!MORE;info()}}
@@ -137,46 +144,107 @@ $('lk').onclick=e=>{const q=e.target.closest('button');if(!q)return;const v=+q.d
 $('all').onclick=()=>{HIDE.clear();draw()};$('none').onclick=()=>{$('lk').querySelectorAll('button').forEach(q=>HIDE.add(+q.dataset.v));draw()};
 $('lk').onchange=e=>{const v=e.target.dataset.d;if(v)mark(here()[v].c,e.target.checked)};
 const upBtn=()=>{$('totop').hidden=$('layers').getBoundingClientRect().top>0};addEventListener('scroll',upBtn,{passive:true});upBtn();$('totop').onclick=()=>scrollTo({top:0,behavior:'smooth'});
-$('areas').onclick=e=>{const i=e.target.dataset.i;if(i){A=+i;sel=null;unpick();K=0;draw()}};$('jumps').onclick=e=>{const y=e.target.dataset.y;if(y)goY(+y)};
-const goY=y=>{y=clampY(y);if(y!=Y)unpick();Y=y;draw()};$('lay').oninput=e=>goY(+e.target.value);$('dn').onclick=$('fdn').onclick=()=>goY(Y-1);$('up').onclick=$('fup').onclick=()=>goY(Y+1);
-$('mark').onclick=()=>mark([[sel[0],Y,sel[1]]],!isDone(sel[0],Y,sel[1]));
-$('mode').onclick=e=>{const m=e.target.dataset.m;if(!m)return;MULTI=m=='multi';const f=SEL.values().next().value;if(!MULTI){if(f)sel=f;unpick()}[...$('mode').children].forEach(q=>q.setAttribute('aria-pressed',q.dataset.m==m));cv.style.cursor=MULTI?'crosshair':'';info();render()};
+$('areas').onclick=e=>{const i=e.target.dataset.i;if(i){A=+i;sel=PIN=null;unpick();K=0;draw()}};$('jumps').onclick=e=>{const y=e.target.dataset.y;if(y)goY(+y)};
+const goY=y=>{y=clampY(y);if(y!=Y){unpick();PIN=null}Y=y;draw()};$('lay').oninput=e=>goY(+e.target.value);$('dn').onclick=$('fdn').onclick=()=>goY(Y-1);$('up').onclick=$('fup').onclick=()=>goY(Y+1);
+$('mark').onclick=()=>{const c=target().cells;mark(c,!c.every(p=>isDone(...p)))};
+$('mode').onclick=e=>{const m=e.target.dataset.m;if(!m)return;MULTI=m=='multi';const f=SEL.values().next().value;PIN=null;if(!MULTI){if(f)sel=f;unpick()}[...$('mode').children].forEach(q=>q.setAttribute('aria-pressed',q.dataset.m==m));cv.style.cursor=MULTI?'crosshair':'';info();render()};
 $('stackb').onclick=e=>{const m=e.target.dataset.s;if(!m)return;STACK=m=='1';[...$('stackb').children].forEach(q=>q.setAttribute('aria-pressed',q.dataset.s==m));info()};
-$('mc').onclick=()=>mark(picked(),true);$('mr').onclick=()=>mark(picked(),false);$('mf').onclick=()=>{const c=picked();change([[c.filter(p=>!isDone(...p)),true],[c.filter(p=>isDone(...p)),false]])};$('mx').onclick=()=>{unpick();info();render()};
+$('mx').onclick=()=>{unpick();info();render()};
 $('undo').onclick=()=>{const u=UNDO.pop();if(u)u.forEach(([c,on])=>prog.mark(c,!on,q=>'Undo. '+describe(q)));sync()};
 const column=()=>{const v=at(sel[0],Y,sel[1]),n=v?run(sel[0],sel[1],v):0;return Array.from({length:n},(_,i)=>[sel[0],Y+i,sel[1]])};
 const P=new Map();let moved=0,gs=1,last={};
 const pos=e=>{const r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
 const cell=p=>{const[x,y]=um(p),b=box();return[b[0]+Math.floor(VX+x/K),b[1]+Math.floor(VY+y/K)]};let boxing=false,twist=0,turning=false;
-cv.oncontextmenu=e=>{if(MULTI)e.preventDefault()};
+// btn: which mouse button is down. ctx: the computer asked for a right-click menu, which on a Mac also means Control-click.
+let btn=0,ctx=false,held=false,holdT=0,from=[0,0],SPACE=false,HOVER=false;
+cv.oncontextmenu=e=>{e.preventDefault();if(P.size==1)ctx=true};
+const inMap=([x,z])=>{const b=box();return x>=b[0]&&x<=b[2]&&z>=b[1]&&z<=b[3]};
 // Stops iOS from zooming the page, selecting text or showing its magnifier on quick taps and long presses. The map's own taps and gestures use pointer events, so they still work.
 cv.addEventListener('touchstart',e=>{if(e.cancelable)e.preventDefault()},{passive:false});
-cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);if(!P.size){moved=0;boxing=MULTI&&e.button==0;BOXD=boxing?[...cell(pos(e)),...cell(pos(e))]:null}P.set(e.pointerId,pos(e));if(P.size>1){moved=99;boxing=false;BOXD=null;twist=0;turning=false;cancelAnimationFrame(spin)}};
-cv.onpointermove=e=>{const p=P.get(e.pointerId);if(!p)return;const n=pos(e),q=[...P].find(r=>r[0]!=e.pointerId);moved+=Math.hypot(n[0]-p[0],n[1]-p[1]);P.set(e.pointerId,n);
+cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);if(!P.size){moved=0;btn=e.button;ctx=held=false;from=pos(e);clearTimeout(holdT);if(e.pointerType!='mouse'&&btn==0){const at_=[e.clientX,e.clientY];holdT=setTimeout(()=>{if(P.size!=1)return;held=true;boxing=false;BOXD=null;openMenu(cell(from),...at_)},500)}boxing=MULTI&&btn==0&&!e.ctrlKey&&!e.metaKey&&!SPACE;BOXD=boxing?[...cell(pos(e)),...cell(pos(e))]:null}P.set(e.pointerId,pos(e));if(P.size>1){clearTimeout(holdT);moved=99;boxing=false;BOXD=null;twist=0;turning=false;cancelAnimationFrame(spin)}};
+cv.onpointermove=e=>{const p=P.get(e.pointerId);if(!p)return;const n=pos(e),q=[...P].find(r=>r[0]!=e.pointerId);moved+=Math.hypot(n[0]-p[0],n[1]-p[1]);P.set(e.pointerId,n);if(Math.hypot(n[0]-from[0],n[1]-from[1])>10)clearTimeout(holdT);if(held)return;
 if(q){const t=q[1],d0=Math.hypot(p[0]-t[0],p[1]-t[1]),d1=Math.hypot(n[0]-t[0],n[1]-t[1]);const v=turn((n[0]-p[0])/2,(n[1]-p[1])/2,-ROT),mid=[(n[0]+t[0])/2,(n[1]+t[1])/2];VX-=v[0]/K;VY-=v[1]/K;if(d0)zoom(d1/d0,...mid);
 // A pinch always wobbles a little, so turning starts only after a clear twist.
 const by=norm(Math.atan2(n[1]-t[1],n[0]-t[0])-Math.atan2(p[1]-t[1],p[0]-t[0]));if(d0>20){twist+=by;if(turning)setRot(ROT+by,mid);else if(Math.abs(twist)>.17)turning=true}}else if(boxing){const c=cell(n);BOXD[2]=c[0];BOXD[3]=c[1];if(moved>=8)render()}else{const v=turn(n[0]-p[0],n[1]-p[1],-ROT);VX-=v[0]/K;VY-=v[1]/K;render()}};
 const lift=()=>{if(turning&&P.size==2){turning=false;settle()}};
-cv.onpointerup=e=>{lift();
+cv.onpointerup=e=>{lift();clearTimeout(holdT);
+if(held){if(P.size==1)held=false;P.delete(e.pointerId);return}
+if(P.size==1&&moved<8&&(btn==2||ctx)){P.delete(e.pointerId);boxing=false;BOXD=null;openMenu(cell(pos(e)),e.clientX,e.clientY);return}
+if(P.size==1&&moved<8&&btn==0){PIN=null;if(MULTI&&!boxing)boxing=true}
 if(MULTI&&P.size==1&&boxing){const ok=(x,z)=>{const v=at(x,Y,z);return v&&!HIDE.has(v)},b=box();if(moved<8){const[x,z]=cell(pos(e)),k=x+','+z;if(SEL.has(k))SEL.delete(k);else if(x>=b[0]&&x<=b[2]&&z>=b[1]&&z<=b[3]&&ok(x,z))SEL.set(k,[x,z])}
 else{const[a,c,d,q]=boxOf(BOXD),r=BOXD[2]<BOXD[0],t=BOXD[3]<BOXD[1];for(let j=0;j<=q-c;j++)for(let i=0;i<=d-a;i++){const x=r?d-i:a+i,z=t?q-j:c+j;if(ok(x,z))SEL.set(x+','+z,[x,z])}}boxing=false;BOXD=null;info();render()}
-else if(P.size==1&&moved<8&&!MULTI){sel=cell(pos(e));const k=sel[0]+','+Y+','+sel[1],t=Date.now(),v=at(sel[0],Y,sel[1]);
+else if(P.size==1&&moved<8&&!MULTI&&btn==0){sel=cell(pos(e));const k=sel[0]+','+Y+','+sel[1],t=Date.now(),v=at(sel[0],Y,sel[1]);
 if(last.k==k&&t-last.t<450)last.n++;else last={k,n:1,all:!!v&&column().every(c=>isDone(...c))};last.t=t;
-if(v&&last.n==2)mark([[sel[0],Y,sel[1]]],!isDone(sel[0],Y,sel[1]));if(v&&last.n==3){mark(column(),!last.all);last={}}draw()}P.delete(e.pointerId)};cv.onpointercancel=e=>{lift();P.delete(e.pointerId);boxing=false;BOXD=null;render()};
+if(v&&last.n==2)mark([[sel[0],Y,sel[1]]],!isDone(sel[0],Y,sel[1]));if(v&&last.n==3){mark(column(),!last.all);last={}}draw()}P.delete(e.pointerId)};cv.onpointercancel=e=>{lift();clearTimeout(holdT);held=false;P.delete(e.pointerId);boxing=false;BOXD=null;render()};
 const lock=on=>{on=on||FULL;document.documentElement.style.overflow=document.body.style.overflow=on?'hidden':''};
-$('map').addEventListener('pointerenter',e=>{if(e.pointerType=='mouse')lock(true)});$('map').addEventListener('pointerleave',e=>{if(e.pointerType=='mouse')lock(false)});
+$('map').addEventListener('pointerenter',e=>{if(e.pointerType=='mouse'){HOVER=true;lock(true)}});$('map').addEventListener('pointerleave',e=>{if(e.pointerType=='mouse'){HOVER=false;lock(false)}});
 $('map').addEventListener('wheel',e=>{e.preventDefault();e.stopPropagation();zoom(Math.exp(-e.deltaY*(e.deltaMode?30:1)*(e.ctrlKey?.01:.002)),...pos(e))},{passive:false});
 let gr=0,gt=false;cv.addEventListener('gesturestart',e=>{e.preventDefault();gs=1;gr=0;gt=false});cv.addEventListener('gestureend',e=>{e.preventDefault();if(gt&&!P.size)settle();gt=false});cv.addEventListener('gesturechange',e=>{e.preventDefault();if(!P.size){zoom(e.scale/gs,...pos(e));gs=e.scale;if(gt)setRot(ROT+(e.rotation-gr)*Math.PI/180,pos(e));else if(Math.abs(e.rotation)>10)gt=true;gr=e.rotation}});
 $('comp').onclick=()=>glide(0);$('rot').onclick=()=>glide(Math.round(ROT/(Math.PI/2))*Math.PI/2+Math.PI/2);
 $('zin').onclick=()=>zoom(1.4);$('zout').onclick=()=>zoom(1/1.4);$('zfit').onclick=()=>reset(fitK());
 $('bw').value=BW;$('bw').oninput=e=>{BW=+e.target.value;keep();render()};
-$('nums').onclick=()=>{NUM=!NUM;$('nums').setAttribute('aria-pressed',NUM);render()};
-const panel=q=>{$('fp2').hidden=!q;$('fbtn').setAttribute('aria-expanded',q)},borders=q=>{const p=$('bpop');p.hidden=!q;$('bbtn').setAttribute('aria-expanded',q);if(q){const b=$('bbtn').getBoundingClientRect(),w=p.offsetWidth;p.style.left=Math.max(8,Math.min(innerWidth-w-8,b.left+b.width/2-w/2))+'px';p.style.top=b.bottom+8+'px'}};
-$('fbtn').onclick=()=>panel($('fp2').hidden);$('cl').onclick=()=>panel(false);$('bbtn').onclick=()=>borders($('bpop').hidden);
+$('nums').checked=NUM;$('nums').onchange=e=>{NUM=e.target.checked;keep();render()};
+$('pads').checked=PAD;$('pad').hidden=!PAD;$('pads').onchange=e=>{PAD=e.target.checked;$('pad').hidden=!PAD;keep()};
+
+/* ---- moving the map with the arrows or the keyboard ---- */
+const slide=(x,y)=>{const v=turn(x,y,-ROT);VX+=v[0]/K;VY+=v[1]/K;render()};
+let glideT=0;const stopPad=()=>{cancelAnimationFrame(glideT);glideT=0},runPad=(x,y)=>{stopPad();let t=performance.now(),n=0;const go=u=>{const d=Math.max(0,Math.min(50,u-t));t=u;n+=d;slide(x*d*.5,y*d*.5);glideT=requestAnimationFrame(go)};glideT=requestAnimationFrame(go)};
+const PADS=$('pad');PADS.onpointerdown=e=>{const q=e.target.closest('button');if(!q||e.button)return;PADS.setPointerCapture(e.pointerId);const x=+q.dataset.x,y=+q.dataset.y;slide(x*30,y*30);runPad(x,y)};PADS.onpointerup=PADS.onpointercancel=PADS.onlostpointercapture=stopPad;addEventListener('blur',()=>{stopPad();space(false)});
+PADS.onclick=e=>{const q=e.target.closest('button');if(q&&!e.detail)slide(q.dataset.x*120,q.dataset.y*120)}; // keyboard and VoiceOver
+const typing=e=>e.target.closest?.('input,select,textarea,.pop'),space=q=>{SPACE=q;cv.style.cursor=q?'grab':MULTI?'crosshair':''};
+addEventListener('keydown',e=>{if(typing(e)||!(HOVER||FULL))return;if(e.key==' '&&HOVER){e.preventDefault();space(true);return}
+const v={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[e.key];if(v&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();slide(v[0]*60,v[1]*60)}});
+addEventListener('keyup',e=>{if(e.key==' '&&SPACE){e.preventDefault();space(false)}});
+let sayT;const tip=t=>{$('toast').textContent=t;clearTimeout(sayT);sayT=setTimeout(()=>$('toast').textContent='',3500)};
+
+/* ---- pop-ups ---- */
+const under=(p,b)=>{const r=b.getBoundingClientRect(),w=p.offsetWidth;p.style.left=Math.max(8,Math.min(innerWidth-w-8,r.left+r.width/2-w/2))+'px';p.style.top=Math.max(8,Math.min(r.bottom+8,innerHeight-p.offsetHeight-8))+'px'};
+const panel=q=>{$('fp2').hidden=!q;$('fbtn').setAttribute('aria-expanded',q)},borders=q=>{$('bpop').hidden=!q;$('bbtn').setAttribute('aria-expanded',q);if(q)under($('bpop'),$('bbtn'))};
+const GF=$('gpop'),goTo=q=>{GF.hidden=!q;$('gbtn').setAttribute('aria-expanded',q);if(q){$('gsay').textContent='';GF.feet.checked=FEET;under(GF,$('gbtn'));GF.style.top=Math.min(parseFloat(GF.style.top),innerHeight*.3)+'px';GF.x.focus({preventScroll:true});GF.x.select()}else if(GF.contains(document.activeElement))document.activeElement.blur()};
+$('fbtn').onclick=()=>panel($('fp2').hidden);$('cl').onclick=()=>panel(false);$('bbtn').onclick=()=>borders($('bpop').hidden);$('gbtn').onclick=()=>goTo(GF.hidden);
+const POPS=[['menu','mm',q=>closeMenu()],['gpop','gbtn',goTo],['bpop','bbtn',borders],['fp2','fbtn',panel]];
 // Touching anywhere outside an open pop-up closes it. On the map that first touch only closes, so it can't select or complete a block by accident.
-addEventListener('pointerdown',e=>{let shut=false;for(const[p,b,f]of[['fp2','fbtn',panel],['bpop','bbtn',borders]])if(!$(p).hidden&&!$(p).contains(e.target)&&!$(b).contains(e.target)){f(false);shut=true}if(shut&&e.target==cv)e.stopPropagation()},true);
-addEventListener('scroll',()=>borders(false),{passive:true});
-addEventListener('keydown',e=>{if(e.key!='Escape')return;if(!$('bpop').hidden)borders(false);else if(!$('fp2').hidden)panel(false);else if(FULL)full(false)});
+addEventListener('pointerdown',e=>{let shut=false;for(const[p,b,f]of POPS)if(!$(p).hidden&&!$(p).contains(e.target)&&!$(b).contains(e.target)){f(false);shut=true}if(shut&&e.target==cv)e.stopPropagation()},true);
+addEventListener('scroll',()=>{borders(false);closeMenu()},{passive:true});
+addEventListener('keydown',e=>{if(e.key!='Escape')return;const o=POPS.find(p=>!$(p[0]).hidden);if(o)o[2](false);else if(FULL)full(false)});
+
+/* ---- go to a block ---- */
+// Opens the block's layer, and a wider area if the current one doesn't reach it, then centers it and makes it pulse.
+function show(x,y,z){if(y!=Y)goY(y);if(!inMap([x,z])){const size=b=>(b[2]-b[0])*(b[3]-b[1]),i=AREAS.map((a,i)=>[a[1],i]).filter(([b])=>x>=b[0]&&x<=b[2]&&z>=b[1]&&z<=b[3]).sort((p,q)=>size(q[0])-size(p[0]))[0]?.[1];if(i==null)return false;A=i;unpick();K=0;draw()}
+K=Math.max(K,Math.min(28,Math.max(18,cv.clientWidth/30)));const b=box();VX=x-b[0]+.5-cv.clientWidth/2/K;VY=z-b[1]+.5-cv.clientHeight/2/K;if(!MULTI)sel=[x,z];PIN={x,y,z,t:performance.now()};draw();return true}
+const num=s=>{const n=parseFloat(String(s).replace(/[−–—]/g,'-').replace(/[^\d.-]/g,''));return Number.isFinite(n)?Math.floor(n):NaN};
+// Pasting or typing all three numbers into one box fills in the rest.
+GF.oninput=e=>{if(e.target.type=='checkbox'){FEET=e.target.checked;keep();return}const m=e.target.value.replace(/[−–—]/g,'-').match(/-?\d+(\.\d+)?/g);if(m?.length==3){[GF.x.value,GF.y.value,GF.z.value]=m}};
+GF.onsubmit=e=>{e.preventDefault();const p={X:num(GF.x.value),Z:num(GF.z.value)},wy=num(GF.y.value);if([p.X,p.Z,wy].some(Number.isNaN)){$('gsay').textContent='Enter a number for X, Y and Z.';return}
+const x=(p[H.ax]-H.f(0))*H.k,z=(p[V.ax]-V.f(0))*V.k,y=wy-gy(0)-(GF.feet.checked?1:0),b=AREAS.map(a=>a[1]),lo=i=>Math.min(...b.map(q=>q[i])),hi=i=>Math.max(...b.map(q=>q[i]));
+if(x<lo(0)||x>hi(2)||z<lo(1)||z>hi(3)){$('gsay').textContent=`That’s outside this blueprint. It covers ${spanXZ(lo(0),hi(2),lo(1),hi(3))}.`;return}
+if(y<ymin||y>ymax){$('gsay').textContent=`That height is outside this blueprint. Its blocks go from Y ${gy(ymin)} to ${gy(ymax)}.`;return}
+if(show(x,y,z))goTo(false);else $('gsay').textContent='That spot isn’t in any area of this blueprint.'};
+// Next to do: the closest unfinished block on this layer. Pressing again moves on to another one. When the layer is done it goes to the next layer up that isn't.
+let SEEN=new Set(),seenY=null;
+$('next').onclick=()=>{if(!prog.ready())return tip('Progress is still loading.');const b=box(),todo=y=>{const a=lay(y),r=[];for(let z=Math.max(b[1],z0);z<=Math.min(b[3],z0+nz-1);z++)for(let x=Math.max(b[0],x0);x<=Math.min(b[2],x0+nx-1);x++){const v=a[(z-z0)*nx+x-x0];if(v&&!HIDE.has(v)&&!isDone(x,y,z))r.push([x,z])}return r};
+let y=Y,r=todo(y);if(!r.length){for(let i=1;i<=ymax-ymin&&!r.length;i++){y=ymin+(Y-ymin+i)%(ymax-ymin+1);r=todo(y)}if(!r.length)return tip(HIDE.size?'Everything you’re showing here is done.':`Everything in ${AREAS[A][0]} is done.`);tip(`Layer Y ${gy(Y)} is done here. This is Y ${gy(y)}.`)}
+if(seenY!=y+':'+A){SEEN=new Set;seenY=y+':'+A}let left=r.filter(c=>!SEEN.has(c.join()));if(!left.length){SEEN.clear();left=r}
+const c=PIN&&PIN.y==Y?[PIN.x,PIN.z]:!MULTI&&sel?sel:cell([cv.clientWidth/2,cv.clientHeight/2]),n=left.reduce((m,p)=>{const d=(p[0]-c[0])**2+(p[1]-c[1])**2;return d<m[0]?[d,p]:m},[1/0])[1];SEEN.add(n.join());show(n[0],y,n[1])};
+
+/* ---- block actions ---- */
+let ONE=null; // the single block a menu was opened on, when it isn't part of the selection
+const target=()=>ONE?{cells:at(ONE[0],Y,ONE[1])?[[ONE[0],Y,ONE[1]]]:[],spots:[ONE]}:MULTI?{cells:picked(),spots:[...SEL.values()],many:true}:{cells:sel&&at(sel[0],Y,sel[1])?[[sel[0],Y,sel[1]]]:[],spots:sel?[sel]:[]};
+const stackOf=t=>t.spots.flatMap(([x,z])=>{const v=at(x,Y,z),n=v?run(x,z,v):0;return Array.from({length:n},(_,i)=>[x,Y+i,z])});
+const closeMenu=()=>{$('menu').hidden=true;ONE=null};
+const ACTS={done:t=>mark(t.cells,true),reset:t=>mark(t.cells,false),flip:({cells:c})=>change([[c.filter(p=>!isDone(...p)),true],[c.filter(p=>isDone(...p)),false]]),
+stack:t=>mark(stackOf(t),true),unstack:t=>mark(stackOf(t),false),off:()=>{unpick();info();render()},
+copy:t=>{const c=t.cells.length?t.cells:t.spots.map(([x,z])=>[x,Y,z]),e=ext(c),a=w3(e[0],e[2],e[4]),b=w3(e[1],e[3],e[5]),lo=a.map((n,i)=>Math.min(n,b[i])),hi=a.map((n,i)=>Math.max(n,b[i])),s=(c.length>1?[...lo,...hi]:lo).join(' ');
+const no=()=>tip(s);navigator.clipboard?navigator.clipboard.writeText(s).then(()=>tip('Copied '+s),no):no()}};
+function fillMenu(){const t=target(),c=t.cells,dn=c.filter(p=>isDone(...p)).length,st=stackOf(t),sd=st.filter(p=>isDone(...p)).length,o=[],s=t.spots[0],v=at(s[0],Y,s[1]);
+if(dn<c.length)o.push(['done','Complete']);if(dn)o.push(['reset','Reset']);if(dn&&dn<c.length)o.push(['flip','Flip done and not done']);
+if(st.length>c.length){const n=t.spots.length>1?'full stacks':`full stack, ${st.length} high`;o.push(sd<st.length?['stack','Complete '+n]:['unstack','Reset '+n])}
+o.push(['copy',c.length>1?'Copy corner coordinates':'Copy coordinates']);if(t.many)o.push(['off',`Deselect ${fmt(SEL.size)}`]);
+$('menu').innerHTML=`<p><b>${t.many?`${fmt(c.length)} block${c.length>1?'s':''} selected`:v?esc(mats[v][0]):'Empty'}</b>${t.many?'':`<br>${spot(s[0],Y,s[1])}`}</p>`+o.map(([k,n])=>`<button data-k="${k}">${n}</button>`).join('')}
+function openMenu(c,px,py){if(!inMap(c))return;const k=c[0]+','+c[1];if(!MULTI){sel=c;last={};PIN=null;draw()}else if(!SEL.has(k)){ONE=c;PIN={x:c[0],y:Y,z:c[1],t:-1e9};render()}popMenu(px,py)}
+function popMenu(px,py){fillMenu();const m=$('menu');m.hidden=false;const w=m.offsetWidth,h=m.offsetHeight;m.style.left=Math.max(8,px+14+w<innerWidth-8?px+14:px-w-14)+'px';m.style.top=Math.max(8,Math.min(innerHeight-h-8,py-20))+'px';m.focus({preventScroll:true})}
+$('menu').onclick=e=>{const k=e.target.closest('button')?.dataset.k;if(!k)return;const t=target();closeMenu();ACTS[k](t)};
+$('mm').onclick=()=>{if(!$('menu').hidden)return closeMenu();const r=$('mm').getBoundingClientRect();ONE=null;popMenu(r.left,r.top);const m=$('menu');m.style.left=Math.max(8,r.right-m.offsetWidth)+'px';m.style.top=Math.max(8,r.top-m.offsetHeight-8)+'px'};
 const dirText=()=>{$('dir').textContent=SORT=='h'?(DIR>0?'Visible first':'Hidden first'):SORT=='c'?(DIR>0?'Unchecked first':'Checked first'):DIR>0?'Ascending ↑':'Descending ↓'};
 $('sort').onchange=e=>{SORT=e.target.value;DIR=SORT=='n'?-1:1;dirText();draw()};$('dir').onclick=()=>{DIR=-DIR;dirText();draw()};
 $('sa').innerHTML=AREAS.map((a,i)=>`<option value="${i}">${esc(a[0])}</option>`).join('');$('sf').innerHTML='<option value="" hidden>Single layer</option>'+JUMPS.map((j,i)=>`<option value="${i}">${esc(j[1])}</option>`).join('');
