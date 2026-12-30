@@ -1,4 +1,4 @@
-import {gate,me,esc,when,watchList,watchSummary,loadBlueprint,addBlueprint,exportMarks,openProgress,watchRequests,sendRequest,denyRequest,removeBlueprint,planReplace,watchTrash,restoreBlueprint,purgeBlueprint,watchBackups,planRestore,onUsers,nameOf} from './store.js';
+import {gate,me,esc,when,watchList,watchSummary,loadBlueprint,addBlueprint,exportMarks,openProgress,watchRequests,sendRequest,denyRequest,removeBlueprint,planReplace,watchTrash,restoreBlueprint,purgeBlueprint,watchBackups,planRestore,planComplete,onUsers,nameOf} from './store.js';
 import {check,card,frontView,decode} from './model.js';
 const $=i=>document.getElementById(i),fmt=n=>(+n||0).toLocaleString('en-US');
 await gate();
@@ -14,9 +14,10 @@ function show(){offs.forEach(f=>f());offs=[];$('list').innerHTML=list.length?'':
     if(/^data:image\/png;base64,[\w+/=]+$/.test(b.pic||'')){const i=new Image;i.src=b.pic;i.alt='';el.querySelector('.pic').append(i)}
     const open=reqs.find(r=>r.b==b.id&&r.s=='open'),row=el.querySelector('.row');
     if(open)row.insertAdjacentHTML('beforebegin',`<p><span class="pill open">${open.type=='replace'?'Replacement':'Removal'} requested</span> by ${esc(open.n)}</p>`);
+    let fin;if(me.owner)row.append(fin=btn('Mark complete',async()=>{say('Checking…');const p=await planComplete(b);if(!confirm(`Mark all of “${b.name}” as built?\n\n${p.n?`This completes ${fmt(p.n)} more blocks and ticks every build step.`:'Every block is already done. This ticks every build step.'} You can undo it under Backups.`))return say('');await p.apply(f=>say(`Marking… ${Math.round(f*100)}%`));say(`“${b.name}” is complete.`)}));
     if(me.owner)row.append(btn('Remove',async()=>{if(confirm(`Remove “${b.name}”? It moves to Recently removed, and you can bring it back.`)){await removeBlueprint(b,open);say(`Removed “${b.name}”.`)}}));
     else if(!open)row.append(btn('Ask to remove',async()=>{const w=await ask(`Ask to remove “${b.name}”`,'The owner decides. You’ll see the answer under Requests.','Reason','Send request',{need:true});if(w){await sendRequest(b,w);say('Request sent.')}}));
-    offs.push(watchSummary(b.id,s=>{const d=s?.done||0,p=pct(d,b.total);el.querySelector('.bar i').style.width=p+'%';el.querySelector('.st').textContent=d?`${p||'Under 0.1'}% built: ${fmt(d)} of ${fmt(b.total)} blocks`:'Nothing marked yet'}));$('list').append(el)});
+    offs.push(watchSummary(b.id,s=>{const d=s?.done||0,p=pct(d,b.total);el.querySelector('.bar i').style.width=p+'%';const st=el.querySelector('.st');if(fin)fin.hidden=p==100;if(p==100)st.innerHTML=`<span class="pill approved">Completed</span> ${when(s.at)}. All ${fmt(b.total)} blocks`;else st.textContent=d?`${p||'Under 0.1'}% built: ${fmt(d)} of ${fmt(b.total)} blocks`:'Nothing marked yet'}));$('list').append(el)});
   const v=$('into').value;$('into').innerHTML=list.map(b=>`<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('');if(v&&bp(v))$('into').value=v;if(me.owner)backups()}
 
 const rows=(el,items,empty)=>el.replaceChildren(...(items.length?items:[Object.assign(document.createElement('li'),{textContent:empty})]));
@@ -28,7 +29,7 @@ function requests(){const open=reqs.filter(r=>r.s=='open'),rest=reqs.filter(r=>r
     return row(html+(can?'':'<p class="sz">One of these blueprints is already gone, so this can only be denied.</p>'),...(can?[btn('Approve',async()=>{if(r.type=='replace')return replace(b,nb,r);if(confirm(`Approve ${r.id} and remove “${b.name}”?`)){await removeBlueprint(b,r);say(`Approved ${r.id}. “${b.name}” was removed.`)}},true)]:[]),btn('Deny',async()=>{const w=await ask(`Deny ${r.id}`,`“${r.bn}” stays as it is.`,'Reason (optional)','Deny request');if(w!=null){await denyRequest(r,w);say(`Denied ${r.id}.`)}}))}),'')}
 
 let offB=()=>{},shown;function backups(){const id=$('into').value;if(id===shown)return;shown=id;offB();if(!id)return rows($('bk'),[],'');
-  offB=watchBackups(id,a=>rows($('bk'),a.map(b=>row(`${when(b.at)}<p class="sz">${fmt(b.count)} blocks marked${b.slot=='undo'?'. Saved just before the last restore':''}</p>`,btn('Restore',async()=>{const p=await planRestore(id,b.slot);if(p.same)return say('That backup matches what’s there now.');
+  offB=watchBackups(id,a=>rows($('bk'),a.map(b=>row(`${when(b.at)}<p class="sz">${fmt(b.count)} blocks marked${b.slot=='undo'?'. Saved just before the last restore or “Mark complete”':''}</p>`,btn('Restore',async()=>{const p=await planRestore(id,b.slot);if(p.same)return say('That backup matches what’s there now.');
     if(!confirm(`Restore “${bp(id).name}” to this backup? This completes ${fmt(p.add)} blocks and resets ${fmt(p.drop)}. What’s there now is saved first, so you can undo it.`))return;say('Restoring…');await p.apply(bp(id),b.at);say('Restored.')}))),'No backups yet. The first is saved when someone opens this blueprint after blocks have been marked.'))}
 
 watchList(l=>{list=l;show();requests()},()=>{$('list').innerHTML='<p>Couldn’t load the blueprints. Refresh the page to try again.</p>'});

@@ -141,6 +141,13 @@ export async function planRestore(id,slot){const t=await once(`backups/${id}/dat
   b.steps.forEach(k=>{if(!cur.steps[k])u['steps/'+k]=true});for(const k in cur.steps)if(!b.steps.includes(k))u['steps/'+k]=null;
   return{add,drop,same:!Object.keys(u).length,async apply(bp,at){await putBackup(id,'undo',cur);const ks=Object.keys(u);while(ks.length)await write(Object.fromEntries(ks.splice(0,4000).map(k=>[`progress/${id}/${k}`,u[k]])));
     await write({[`progress/${id}/summary`]:{done:total,total:bp.total,at:NOW()},...entry('restored',{b:id,bn:bp.name,c:add+drop,d:when(at)})})}}}
+// Finishes a whole blueprint: every block, every build step. What was marked before is backed up first, so it can be undone under Backups.
+export async function planComplete(b){const M=await import('./model.js'),[D,cur]=await Promise.all([loadBlueprint(b.id),current(b.id)]),{lay,ymin,ymax}=M.decode(D),u=[];let total=0;
+  for(let y=ymin;y<=ymax;y++){const a=lay(y);for(let i=0;i<a.length;i++)if(a[i]){total++;const k=`${D.x0+i%D.nx},${D.z0+(i/D.nx|0)}`;if(!cur.cells['y'+y]?.[k])u.push(`cells/y${y}/${k}`)}}
+  const steps=(D.steps?.length?D.steps:D.parts||[]).map(q=>stepKey(q[0])).filter(k=>!cur.steps[k]);
+  return{n:u.length,total,async apply(say){if(count(cur.cells)||Object.keys(cur.steps).length)await putBackup(b.id,'undo',cur);const v=me.pid+'.'+Math.floor(serverNow()/1000).toString(36);
+    for(let i=0;i<u.length;i+=4000){say?.(i/u.length);await write(Object.fromEntries(u.slice(i,i+4000).map(k=>[`progress/${b.id}/${k}`,v])))}
+    await write({...Object.fromEntries(steps.map(k=>[`progress/${b.id}/steps/${k}`,true])),[`progress/${b.id}/summary`]:{done:total,total,at:NOW()},...entry('done',{b:b.id,bn:b.name,c:u.length,d:'Marked the whole blueprint complete'})})}}}
 export async function exportMarks(id){const o=await once(`progress/${id}/cells`)||{};return Object.entries(o).flatMap(([y,c])=>Object.keys(c).map(k=>k.replace(',',`,${y.slice(1)},`)))}
 
 /* ---- progress ----
